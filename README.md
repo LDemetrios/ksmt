@@ -34,8 +34,6 @@ example](/examples/src/main/kotlin/AdvancedExamples.kt).
 To get guided experience in KSMT, step through the detailed scenario for creating 
 [custom expressions](docs/custom-expressions.md).
 
-For build checks and benchmark corpus commands, see [Running tests and checks](docs/testing.md).
-
 ## Find more on KSMT features
 
 Check the [Roadmap](https://github.com/UnitTestBot/ksmt/blob/main/Requirements.md) to know more about current

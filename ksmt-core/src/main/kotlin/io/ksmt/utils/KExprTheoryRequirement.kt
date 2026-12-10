@@ -13,6 +13,7 @@ import io.ksmt.solver.KTheory
 import io.ksmt.solver.KTheory.Array
 import io.ksmt.solver.KTheory.BV
 import io.ksmt.solver.KTheory.FP
+import io.ksmt.solver.KTheory.FS
 import io.ksmt.solver.KTheory.LIA
 import io.ksmt.solver.KTheory.LRA
 import io.ksmt.solver.KTheory.NIA
@@ -81,7 +82,7 @@ class KExprTheoryRequirement(ctx: KContext) : KNonRecursiveTransformer(ctx) {
 
     private inner class Sort2TheoryRequirement : KSortVisitor<Unit> {
         override fun <E : KSort> visit(sort: KSetSort<E>) {
-            usedTheories += KTheory.FS
+            usedTheories += FS
             sort.elementSort.accept(this)
         }
 

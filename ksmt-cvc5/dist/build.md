@@ -47,9 +47,10 @@ the macOS deployment target is pinned.
 ## Building linux-x86-64
 
 Built in an AlmaLinux 8 container, which provides a glibc (2.28) older than any supported
-distribution together with a C++17 toolchain. The published Linux distribution keeps
-this build for old-glibc compatibility. The official JNI library requires glibc 2.33
-and is used only in the dedicated test oracle process described below.
+distribution together with a C++17 toolchain. Do **not** use the official Linux release
+artifacts: they require glibc 2.33 and export ~1350 `std::` symbols, which interpose on
+the C++ runtime of the other native solvers in the same JVM. The official JNI library 
+is used only in the dedicated test oracle process.
 
 ```shell
 docker run --rm -v "$PWD:/work" -e "HOST_UID=$(id -u)" -e "HOST_GID=$(id -g)" \
@@ -130,17 +131,10 @@ The split Linux distribution has a separate parser lifecycle problem: destroying
 crashing with `free(): invalid pointer` or `free(): invalid size`.
 
 The benchmark oracle therefore uses the official cvc5 1.3.4 JNI library in its
-dedicated `TestWorkerProcess` JVM. Gradle downloads the release asset, verifies
-its SHA-256, extracts the JNI library under `ksmt-test/build/cvc5-oracle`, and
-passes its path through `KSMT_CVC5_ORACLE_LIBRARY`. Only that process loads it;
+dedicated `TestWorkerProcess` JVM. Only that process loads it;
 the test JVM and solver worker JVMs use the distribution documented above.
 Native objects stay within their originating process. Communication between the
 oracle and solver workers uses serialized KSMT expressions.
-
-This adds glibc >= 2.33 and `GLIBCXX_3.4.29` requirements to the Linux oracle
-tests, without changing the published native libraries or their requirements.
-The official library is not packaged into the KSMT artifacts. On Windows and
-macOS the existing distribution already uses the official JNI library.
 
 ## Expected dynamic dependencies
 

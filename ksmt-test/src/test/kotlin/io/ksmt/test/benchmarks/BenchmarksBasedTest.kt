@@ -372,9 +372,9 @@ abstract class BenchmarksBasedTest {
                     val script = try {
                         BenchmarkScript.readIndex(path)
                     } catch (_: KSolverUnsupportedFeatureException) {
-                        null // Report the reason in the individual test, rather than failing its argument provider.
+                        null
                     } catch (_: IllegalArgumentException) {
-                        null // Invalid annotations fail their own test, without hiding other files.
+                        null
                     }
                     if (script == null) {
                         sequenceOf(BenchmarkTestArguments(name, path))
@@ -439,8 +439,7 @@ abstract class BenchmarksBasedTest {
         @BeforeAll
         @JvmStatic
         fun initWorkerPools() {
-            val workerPoolSize = (System.getenv("benchmarkWorkerPoolSize")?.toInt() ?: 2)
-                .also { require(it > 0) }
+            val workerPoolSize = (System.getenv("benchmarkWorkerPoolSize")?.toInt() ?: 4).also { require(it > 0) }
             solverManager = KSolverRunnerManager(
                 workerPoolSize = workerPoolSize,
                 hardTimeout = SOLVER_SINGLE_OPERATION_TIMEOUT,

@@ -38,8 +38,7 @@ val usePreparedBenchmarks = project.booleanProperty("usePreparedBenchmarks") ?: 
 // skip big benchmarks to achieve faster tests build and run time
 val skipBigBenchmarks = project.booleanProperty("skipBigBenchmarks") ?: true
 
-val benchmarkSources = (project.stringProperty("benchmarkSources") ?: "smtlib,cvc5")
-    .split(',').map { it.trim() }.toSet()
+val benchmarkSources = project.stringProperty("benchmarkSources")?.split(',')?.map { it.trim() }?.toSet() ?: setOf("smtlib", "cvc5")
 require(benchmarkSources.isNotEmpty() && benchmarkSources.all { it in setOf("smtlib", "cvc5") }) {
     "benchmarkSources must contain smtlib and/or cvc5"
 }

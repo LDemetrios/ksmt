@@ -5,6 +5,7 @@ import io.ksmt.decl.KDecl
 import io.ksmt.expr.KConst
 import io.ksmt.expr.KExpr
 import io.ksmt.expr.KFpRoundingMode
+import io.ksmt.expr.KSetContains
 import io.ksmt.expr.printer.BvValuePrintMode
 import io.ksmt.expr.printer.PrinterParams
 import io.ksmt.expr.transformer.KNonRecursiveTransformer
@@ -55,7 +56,7 @@ class FpToBvTransformerTest {
             val transformer = FpToBvTransformer(this, packedBvOptimization = true)
             assertEquals<KSort>(mkSetSort(bv32Sort), transformer.applyAndGetExpr(set).sort)
             val contains = mkSetContainsNoSimplify(set, x)
-            val transformed = transformer.applyAndGetExpr(contains) as io.ksmt.expr.KSetContains<*>
+            val transformed = transformer.applyAndGetExpr(contains) as KSetContains<*>
             assertEquals(bv32Sort, transformed.value.sort)
             val inserting = transformer.applyAndGetExpr(mkSetInsertingNoSimplify(set, x))
             assertEquals<KSort>(mkSetSort(bv32Sort), inserting.sort)

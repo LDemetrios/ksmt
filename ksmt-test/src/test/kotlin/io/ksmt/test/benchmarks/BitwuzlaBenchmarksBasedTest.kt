@@ -42,7 +42,7 @@ class BitwuzlaBenchmarksBasedTest : BenchmarksBasedTest() {
         @JvmStatic
         fun bitwuzlaModelConversionTestData() =
             bitwuzlaTestData()
-                // SMT-LIB filenames encode quantifiers. Other sources are checked at runtime.
+                // Bitwuzla doesn't support models for quantified formulas
                 .filter { it.name.startsWith("QF_") || BenchmarkScript.source(it.samplePath) == BenchmarkSource.CVC5 }
                 .ensureNotEmpty()
 
