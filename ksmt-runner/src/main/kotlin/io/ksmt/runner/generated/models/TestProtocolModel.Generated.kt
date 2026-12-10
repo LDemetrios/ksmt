@@ -23,6 +23,7 @@ class TestProtocolModel private constructor(
     private val _parseFile: RdCall<String, List<Long>>,
     private val _parseBenchmark: RdCall<TestParseBenchmarkParams, List<Long>>,
     private val _convertAssertions: RdCall<List<Long>, TestConversionResult>,
+    private val _internalizeAndConvertZ3: RdCall<TestInternalizeAndConvertParams, TestConversionResult>,
     private val _internalizeAndConvertBitwuzla: RdCall<TestInternalizeAndConvertParams, TestConversionResult>,
     private val _internalizeAndConvertYices: RdCall<TestInternalizeAndConvertParams, TestConversionResult>,
     private val _internalizeAndConvertCvc5: RdCall<TestInternalizeAndConvertParams, TestConversionResult>,
@@ -75,7 +76,7 @@ class TestProtocolModel private constructor(
         private val __LongListSerializer = FrameworkMarshallers.Long.list()
         private val __IntNullableSerializer = FrameworkMarshallers.Int.nullable()
         
-        const val serializationHash = -7826033450707543444L
+        const val serializationHash = -4168367528024785012L
         
     }
     override val serializersOwner: ISerializersOwner get() = TestProtocolModel
@@ -107,6 +108,11 @@ class TestProtocolModel private constructor(
      * Convert native solver expression into KSMT
      */
     val convertAssertions: RdCall<List<Long>, TestConversionResult> get() = _convertAssertions
+
+    /**
+     * Internalize and convert expressions using Z3 converter/internalizer
+     */
+    val internalizeAndConvertZ3: RdCall<TestInternalizeAndConvertParams, TestConversionResult> get() = _internalizeAndConvertZ3
     
     /**
      * Internalize and convert expressions using Bitwuzla converter/internalizer
@@ -180,6 +186,7 @@ class TestProtocolModel private constructor(
         _parseFile.async = true
         _parseBenchmark.async = true
         _convertAssertions.async = true
+        _internalizeAndConvertZ3.async = true
         _internalizeAndConvertBitwuzla.async = true
         _internalizeAndConvertYices.async = true
         _internalizeAndConvertCvc5.async = true
@@ -201,6 +208,7 @@ class TestProtocolModel private constructor(
         bindableChildren.add("parseFile" to _parseFile)
         bindableChildren.add("parseBenchmark" to _parseBenchmark)
         bindableChildren.add("convertAssertions" to _convertAssertions)
+        bindableChildren.add("internalizeAndConvertZ3" to _internalizeAndConvertZ3)
         bindableChildren.add("internalizeAndConvertBitwuzla" to _internalizeAndConvertBitwuzla)
         bindableChildren.add("internalizeAndConvertYices" to _internalizeAndConvertYices)
         bindableChildren.add("internalizeAndConvertCvc5" to _internalizeAndConvertCvc5)
@@ -227,6 +235,7 @@ class TestProtocolModel private constructor(
         RdCall<TestInternalizeAndConvertParams, TestConversionResult>(TestInternalizeAndConvertParams, TestConversionResult),
         RdCall<TestInternalizeAndConvertParams, TestConversionResult>(TestInternalizeAndConvertParams, TestConversionResult),
         RdCall<TestInternalizeAndConvertParams, TestConversionResult>(TestInternalizeAndConvertParams, TestConversionResult),
+        RdCall<TestInternalizeAndConvertParams, TestConversionResult>(TestInternalizeAndConvertParams, TestConversionResult),
         RdCall<TestCreateSolverParams, Int>(TestCreateSolverParams, FrameworkMarshallers.Int),
         RdCall<TestAssertParams, Unit>(TestAssertParams, FrameworkMarshallers.Void),
         RdCall<Int, TestCheckResult>(FrameworkMarshallers.Int, TestCheckResult),
@@ -250,6 +259,7 @@ class TestProtocolModel private constructor(
             print("parseFile = "); _parseFile.print(printer); println()
             print("parseBenchmark = "); _parseBenchmark.print(printer); println()
             print("convertAssertions = "); _convertAssertions.print(printer); println()
+            print("internalizeAndConvertZ3 = "); _internalizeAndConvertZ3.print(printer); println()
             print("internalizeAndConvertBitwuzla = "); _internalizeAndConvertBitwuzla.print(printer); println()
             print("internalizeAndConvertYices = "); _internalizeAndConvertYices.print(printer); println()
             print("internalizeAndConvertCvc5 = "); _internalizeAndConvertCvc5.print(printer); println()
@@ -274,6 +284,7 @@ class TestProtocolModel private constructor(
             _parseFile.deepClonePolymorphic(),
             _parseBenchmark.deepClonePolymorphic(),
             _convertAssertions.deepClonePolymorphic(),
+            _internalizeAndConvertZ3.deepClonePolymorphic(),
             _internalizeAndConvertBitwuzla.deepClonePolymorphic(),
             _internalizeAndConvertYices.deepClonePolymorphic(),
             _internalizeAndConvertCvc5.deepClonePolymorphic(),

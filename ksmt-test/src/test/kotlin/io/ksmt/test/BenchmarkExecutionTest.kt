@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import io.ksmt.KContext
+import io.ksmt.solver.KSolverUnsupportedFeatureException
 import io.ksmt.solver.bitwuzla.KBitwuzlaSolver
 import io.ksmt.solver.cvc5.KCvc5Solver
 import io.ksmt.solver.yices.KYicesSolver
@@ -38,9 +40,20 @@ class BenchmarkExecutionTest : BenchmarksBasedTest() {
         for (index in 0..3) {
             val name = "script#run=0/check=$index"
             testConverter(name, path) { assertions -> internalizeAndConvertCvc5(assertions) }
+            testConverter(name, path) { assertions -> internalizeAndConvertZ3(assertions) }
         }
         testModelConversion("script#run=0/check=0", path, KCvc5Solver::class)
         testModelConversion("script#run=0/check=3", path, KZ3Solver::class)
+    }
+
+    @Test
+    fun testZ3RoundTripRejectsUnsupportedSetUniverse() = KContext().use { ctx ->
+        val assertion = with(ctx) { universe(intSort) eq empty(intSort) }
+        testWorkers.withWorker(ctx) { worker ->
+            assertFailsWith<KSolverUnsupportedFeatureException> {
+                worker.internalizeAndConvertZ3(listOf(assertion))
+            }
+        }
     }
 
     @ParameterizedTest

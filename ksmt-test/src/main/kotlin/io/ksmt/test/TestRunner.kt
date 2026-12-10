@@ -52,6 +52,16 @@ class TestRunner(
             }
         }
 
+    suspend fun internalizeAndConvertZ3(assertions: List<KExpr<KBoolSort>>): List<KExpr<KBoolSort>> =
+        withTimeoutAndExceptionHandling {
+            val params = TestInternalizeAndConvertParams(assertions)
+            val result = worker.protocolModel.internalizeAndConvertZ3.startSuspending(worker.lifetime, params)
+            result.expressions.map {
+                @Suppress("UNCHECKED_CAST")
+                it as KExpr<KBoolSort>
+            }
+        }
+
     suspend fun internalizeAndConvertBitwuzla(assertions: List<KExpr<KBoolSort>>): List<KExpr<KBoolSort>> =
         withTimeoutAndExceptionHandling {
             val params = TestInternalizeAndConvertParams(assertions)

@@ -9,6 +9,7 @@ import com.microsoft.z3.Expr
 import com.microsoft.z3.Native
 import com.microsoft.z3.Solver
 import com.microsoft.z3.Status
+import com.microsoft.z3.enumerations.Z3_decl_kind
 import io.ksmt.KContext
 import io.ksmt.expr.KExpr
 import io.ksmt.solver.model.collectSetChoices
@@ -111,6 +112,39 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
             context.releaseNativeMemory()
         }
     }
+
+    private fun internalizeAndConvertZ3(assertions: List<KExpr<KBoolSort>>): List<KExpr<KBoolSort>> =
+        Context().use { native ->
+            val internalizerContext = KZ3Context(ctx, native)
+            val converterContext = KZ3Context(ctx, native)
+            try {
+                val internalizer = KZ3ExprInternalizer(ctx, internalizerContext)
+                val terms = with(internalizer) { assertions.map { it.internalizeExpr() } }
+                val choiceArrays = with(internalizer) {
+                    assertions.flatMap { collectSetChoices(it) }.map { it.set.sort }.distinct().map { sort ->
+                        internalizerContext.setChoiceEncoding.choiceArray(sort).internalizeExpr()
+                    }.toSet()
+                }
+                // A fresh context prevents the reverse cache from returning the original KSMT expressions.
+                val converter = object : KZ3ExprConverter(ctx, converterContext) {
+                    override fun convertApp(expr: Long) =
+                        if (Native.getDeclKind(nCtx, Native.getAppDecl(nCtx, expr)) ==
+                            Z3_decl_kind.Z3_OP_SELECT.toInt() && Native.getAppArg(nCtx, expr, 0) in choiceArrays
+                        ) {
+                            // Preserve the choice function across the round trip, including beneath binders.
+                            expr.convert(longArrayOf(Native.getAppArg(nCtx, expr, 1))) { set: KExpr<KSetSort<KSort>> ->
+                                ctx.mkSetChoose(set)
+                            }
+                        } else {
+                            super.convertApp(expr)
+                        }
+                }
+                with(converter) { terms.map { it.convertExpr<KBoolSort>() } }
+            } finally {
+                converterContext.releaseNativeMemory()
+                internalizerContext.releaseNativeMemory()
+            }
+        }
 
     private fun internalizeAndConvertBitwuzla(assertions: List<KExpr<KBoolSort>>): List<KExpr<KBoolSort>> =
         KBitwuzlaContext(ctx).use { bitwuzlaCtx ->
@@ -349,6 +383,11 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
         }
         convertAssertions.measureExecutionForTermination { assertions ->
             val converted = convertAssertions(assertions)
+            TestConversionResult(converted)
+        }
+        internalizeAndConvertZ3.measureExecutionForTermination { params ->
+            @Suppress("UNCHECKED_CAST")
+            val converted = internalizeAndConvertZ3(params.expressions as List<KExpr<KBoolSort>>)
             TestConversionResult(converted)
         }
         internalizeAndConvertBitwuzla.measureExecutionForTermination { params ->

@@ -76,6 +76,10 @@ object TestProtocolModel : Ext(TestProtocolRoot) {
             async
             documentation = "Convert native solver expression into KSMT"
         }
+        call("internalizeAndConvertZ3", testInternalizeAndConvertParams, testConversionResult).apply {
+            async
+            documentation = "Internalize and convert expressions using Z3 converter/internalizer"
+        }
         call("internalizeAndConvertBitwuzla", testInternalizeAndConvertParams, testConversionResult).apply {
             async
             documentation = "Internalize and convert expressions using Bitwuzla converter/internalizer"

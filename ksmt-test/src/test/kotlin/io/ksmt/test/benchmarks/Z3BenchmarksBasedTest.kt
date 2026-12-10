@@ -14,7 +14,7 @@ class Z3BenchmarksBasedTest : BenchmarksBasedTest() {
     @MethodSource("z3TestData")
     fun testConverter(name: String, samplePath: Path) =
         testConverter(name, samplePath) { assertions ->
-            assertions
+            internalizeAndConvertZ3(assertions)
         }
 
     @Execution(ExecutionMode.CONCURRENT)
