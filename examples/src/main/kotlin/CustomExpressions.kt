@@ -226,6 +226,8 @@ class CustomModel(
         model.uninterpretedSortUniverse(sort)
 
     override fun detach(): KModel = CustomModel(model.detach(), transformer)
+
+    override fun close() = model.close()
 }
 
 /**

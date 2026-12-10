@@ -23,7 +23,7 @@ class ContextMemoryUsageBenchmarksBasedTest : BenchmarksBasedTest() {
         ignoreNoTestDataStub(name)
         testWorkers.withWorker(sharedCtx) { worker ->
             worker.skipBadTestCases {
-                val assertions = worker.parseFile(samplePath)
+                val assertions = worker.parseBenchmark(name, samplePath)
                 val ksmtAssertions = worker.convertAssertions(assertions)
 
                 ksmtAssertions.forEach { SortChecker(sharedCtx).apply(it) }

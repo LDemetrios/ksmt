@@ -45,6 +45,9 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.test.SmtLibParseError
+import io.ksmt.test.BenchmarkScript
+import io.ksmt.test.BenchmarkSource
+import io.ksmt.test.BenchmarkQuery
 import io.ksmt.test.TestRunner
 import io.ksmt.test.TestWorker
 import io.ksmt.test.TestWorkerProcess
@@ -53,7 +56,6 @@ import io.ksmt.utils.KExprTheoryRequirement
 import java.nio.file.Path
 import java.nio.file.Paths
 import kotlin.io.path.Path
-import kotlin.io.path.listDirectoryEntries
 import kotlin.io.path.relativeTo
 import kotlin.reflect.KClass
 import kotlin.test.assertEquals
@@ -74,7 +76,7 @@ abstract class BenchmarksBasedTest {
         val ctx = KContext()
         testWorkers.withWorker(ctx) { worker ->
             worker.skipBadTestCases {
-                val assertions = worker.parseFile(samplePath)
+                val assertions = worker.parseBenchmark(name, samplePath)
                 val convertedAssertions = worker.convertAssertions(assertions)
 
                 val ksmtAssertions = worker.mkKsmtAssertions(convertedAssertions)
@@ -82,8 +84,8 @@ abstract class BenchmarksBasedTest {
                 ksmtAssertions.forEach { SortChecker(ctx).apply(it) }
 
                 worker.performEqualityChecks {
-                    for ((originalZ3Expr, ksmtExpr) in assertions.zip(ksmtAssertions)) {
-                        areEqual(actual = ksmtExpr, expected = originalZ3Expr)
+                    for ((originalExpr, ksmtExpr) in assertions.zip(ksmtAssertions)) {
+                        areEqual(actual = ksmtExpr, expected = originalExpr)
                     }
                     check { "expressions are not equal" }
                 }
@@ -108,7 +110,7 @@ abstract class BenchmarksBasedTest {
         val ctx = KContext()
         testWorkers.withWorker(ctx) { worker ->
             worker.skipBadTestCases {
-                val assertions = worker.parseFile(samplePath)
+                val assertions = worker.parseBenchmark(name, samplePath)
                 val ksmtAssertions = worker.convertAssertions(assertions)
 
                 val theoryRequirement = KExprTheoryRequirement(ctx).also { req ->
@@ -146,10 +148,11 @@ abstract class BenchmarksBasedTest {
 
                 /**
                  * Evaluated assertion may contain some underspecified
-                 * operations (e.g division by zero). Currently used test oracle (Z3)
+                 * operations (e.g division by zero). The native test oracle
                  * can define any interpretation for the underspecified operations
                  * and therefore (not (= a true)) check will always be SAT.
-                 * We consider such cases as false positives.
+                 * We consider such cases as false positives. Equivalence checks use
+                 * the benchmark's native source solver (Z3 or cvc5).
                  * */
                 val assertionsToCheck = evaluatedAssertions.filterNot { hasUnderspecifiedOperations(it) }
 
@@ -179,7 +182,8 @@ abstract class BenchmarksBasedTest {
         val ctx = KContext()
         testWorkers.withWorker(ctx) { worker ->
             worker.skipBadTestCases {
-                val assertions = worker.parseFile(samplePath)
+                val input = benchmarkInput(name, samplePath)
+                val assertions = worker.parseBenchmark(input.query, input.source, input.commandLine)
                 val solver = worker.createSolver(TEST_WORKER_CHECK_SAT_TIMEOUT)
                 assertions.forEach {
                     worker.assert(solver, it)
@@ -187,8 +191,14 @@ abstract class BenchmarksBasedTest {
 
                 val expectedStatus = worker.check(solver)
 
+                input.query.expected?.takeUnless { it == KSolverStatus.UNKNOWN }?.let { annotatedStatus ->
+                    if (expectedStatus != KSolverStatus.UNKNOWN) {
+                        assertEquals(annotatedStatus, expectedStatus, "native oracle disagrees with annotation: $name")
+                    }
+                }
+
                 if (expectedStatus == KSolverStatus.UNKNOWN) {
-                    ignoreTest { "Expected status is unknown" }
+                    ignoreTest { "Expected status is unknown: ${worker.getReasonUnknown(solver)}" }
                 }
 
                 val ksmtAssertions = worker.convertAssertions(assertions)
@@ -331,6 +341,7 @@ abstract class BenchmarksBasedTest {
 
         private val testDataChunkSize = System.getenv("benchmarkChunkMaxSize")?.toIntOrNull() ?: Int.MAX_VALUE
         private val testDataChunk = System.getenv("benchmarkChunk")?.toIntOrNull() ?: 0
+        private val benchmarkSources = System.getenv("benchmarkSources")?.split(',')?.toSet()
 
         private val NO_TEST_DATA = BenchmarkTestArguments("__NO__TEST__DATA__", Path("."))
 
@@ -340,25 +351,53 @@ abstract class BenchmarksBasedTest {
             ?.let { Paths.get(it) }
             ?: error("No test data")
 
-        private fun prepareTestData(filterCondition: (String) -> Boolean): List<BenchmarkTestArguments> {
+        private fun prepareTestData(
+            filterCondition: (String, BenchmarkSource) -> Boolean
+        ): List<BenchmarkTestArguments> {
             val testDataLocation = testDataLocation()
-            return testDataLocation
-                .listDirectoryEntries("*.smt2")
-                .asSequence()
+            return testDataLocation.toFile().walkTopDown()
+                .filter { it.isFile && it.extension == "smt2" }
+                .map { it.toPath() }
+                .filter {
+                    val source = if (BenchmarkScript.source(it) == BenchmarkSource.CVC5) "cvc5" else "smtlib"
+                    benchmarkSources == null || source in benchmarkSources
+                }
                 .filter {
                     val name = it.relativeTo(testDataLocation).toString()
-                    filterCondition(name)
+                    filterCondition(name, BenchmarkScript.source(it))
                 }
                 .sorted()
+                .flatMap { path ->
+                    val name = path.relativeTo(testDataLocation).toString()
+                    val script = try {
+                        BenchmarkScript.readIndex(path)
+                    } catch (_: KSolverUnsupportedFeatureException) {
+                        null // Report the reason in the individual test, rather than failing its argument provider.
+                    } catch (_: IllegalArgumentException) {
+                        null // Invalid annotations fail their own test, without hiding other files.
+                    }
+                    if (script == null) {
+                        sequenceOf(BenchmarkTestArguments(name, path))
+                    } else {
+                        (0 until script.commandLineCount).asSequence().flatMap { run ->
+                            (0 until script.queryCount).asSequence().map { query ->
+                                BenchmarkTestArguments("$name#run=$run/check=$query", path)
+                            }
+                        }
+                    }
+                }
                 .drop(testDataChunk * testDataChunkSize)
                 .take(testDataChunkSize)
-                .map { BenchmarkTestArguments(it.relativeTo(testDataLocation).toString(), it) }
                 .toList()
                 .skipBadTestCases()
                 .ensureNotEmpty()
         }
 
-        fun testData(filterCondition: (String) -> Boolean = { true }) = prepareTestData(filterCondition)
+        fun testData(filterCondition: (String) -> Boolean = { true }) =
+            prepareTestData { name, _ -> filterCondition(name) }
+
+        fun testDataWithSource(filterCondition: (String, BenchmarkSource) -> Boolean) =
+            prepareTestData(filterCondition)
 
         /**
          * Parametrized tests require at least one argument.
@@ -381,18 +420,34 @@ abstract class BenchmarksBasedTest {
              * resulting declaration has <null> name as excepted.
              * Therefore, declarations are not equal, but this is not our issue.
              * */
-            filterNot { it.name == "QF_BV_symbols.smt2" }
+            filterNot { it.name.substringBefore('#') == "QF_BV_symbols.smt2" }
+
+        internal data class BenchmarkInput(
+            val query: BenchmarkQuery,
+            val source: BenchmarkSource,
+            val commandLine: String,
+        )
+
+        internal fun benchmarkInput(name: String, path: Path): BenchmarkInput {
+            val script = BenchmarkScript.read(path)
+            val indices = Regex("#run=(\\d+)/check=(\\d+)$").find(name)?.destructured
+            val run = indices?.component1()?.toInt() ?: 0
+            val query = indices?.component2()?.toInt() ?: 0
+            return BenchmarkInput(script.queries[query], BenchmarkScript.source(path), script.commandLines[run])
+        }
 
         @BeforeAll
         @JvmStatic
         fun initWorkerPools() {
+            val workerPoolSize = (System.getenv("benchmarkWorkerPoolSize")?.toInt() ?: 2)
+                .also { require(it > 0) }
             solverManager = KSolverRunnerManager(
-                workerPoolSize = 4,
+                workerPoolSize = workerPoolSize,
                 hardTimeout = SOLVER_SINGLE_OPERATION_TIMEOUT,
                 workerProcessIdleTimeout = 10.minutes
             )
             testWorkers = KsmtWorkerPool(
-                maxWorkerPoolSize = 4,
+                maxWorkerPoolSize = workerPoolSize,
                 workerProcessIdleTimeout = 10.minutes,
                 workerFactory = object : KsmtWorkerFactory<TestProtocolModel> {
                     override val childProcessEntrypoint = TestWorkerProcess::class
@@ -420,6 +475,11 @@ abstract class BenchmarksBasedTest {
         val samplePath: Path
     ) : Arguments {
         override fun get() = arrayOf(name, samplePath)
+    }
+
+    internal suspend fun TestRunner.parseBenchmark(name: String, path: Path): List<Long> {
+        val input = benchmarkInput(name, path)
+        return parseBenchmark(input.query, input.source, input.commandLine)
     }
 
     fun checkAsArrayDeclsPresentInModel(ctx: KContext, model: KModel) {
@@ -450,7 +510,7 @@ abstract class BenchmarksBasedTest {
     }
 
     suspend fun TestRunner.performEqualityChecks(checks: suspend EqualityChecker.() -> Unit) {
-        val solver = createSolver(TEST_WORKER_EQUALITY_CHECK_TIMEOUT)
+        val solver = createSolver(TEST_WORKER_EQUALITY_CHECK_TIMEOUT, forEquality = true)
         val checker = EqualityChecker(this, solver)
         checker.checks()
     }

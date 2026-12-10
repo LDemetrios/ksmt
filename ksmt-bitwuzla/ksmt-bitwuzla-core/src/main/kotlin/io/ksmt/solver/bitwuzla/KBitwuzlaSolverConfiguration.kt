@@ -52,7 +52,7 @@ class KBitwuzlaSolverConfigurationImpl(private val bitwuzla: Bitwuzla) : KBitwuz
     override fun optimizeForTheories(theories: Set<KTheory>?, quantifiersAllowed: Boolean) {
         if (theories.isNullOrEmpty()) return
 
-        if (setOf(LIA, LRA, NIA, NRA).intersect(theories).isNotEmpty()) {
+        if (setOf(LIA, LRA, NIA, NRA, KTheory.FS).intersect(theories).isNotEmpty()) {
             throw KSolverUnsupportedFeatureException("Unsupported theories $theories")
         }
     }

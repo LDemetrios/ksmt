@@ -1,0 +1,15 @@
+; Expected: unsat. A one-bit bit-vector has two values, hence four subsets.
+; Z3 5.0.0 returns sat for these five pairwise distinct finite sets.
+(set-logic ALL)
+(set-info :status unsat)
+(declare-const S1 (FiniteSet (_ BitVec 1)))
+(declare-const S2 (FiniteSet (_ BitVec 1)))
+(declare-const S3 (FiniteSet (_ BitVec 1)))
+(declare-const S4 (FiniteSet (_ BitVec 1)))
+(declare-const S5 (FiniteSet (_ BitVec 1)))
+(assert (distinct S1 S2 S3 S4))
+(assert (not (= S5 S1)))
+(assert (not (= S5 S2)))
+(assert (not (= S5 S3)))
+(assert (not (= S5 S4)))
+(check-sat)

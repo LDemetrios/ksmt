@@ -10,6 +10,9 @@ import io.ksmt.expr.KArrayLambda
 import io.ksmt.expr.KConst
 import io.ksmt.expr.KExistentialQuantifier
 import io.ksmt.expr.KExpr
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.solver.util.KSetChoiceEncoding
 import io.ksmt.expr.KFunctionApp
 import io.ksmt.expr.KFunctionAsArray
 import io.ksmt.expr.KUninterpretedSortValue
@@ -29,6 +32,7 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 
 class KCvc5Context(
@@ -36,6 +40,7 @@ class KCvc5Context(
     val ctx: KContext
 ) : AutoCloseable {
     private var isClosed = false
+    val setChoiceEncoding = KSetChoiceEncoding(ctx)
 
     /** Chosen with the logic, see [KCvc5SolverLazyConfiguration.optimizeForTheories]. */
     var uninterpretedValueDescriptor: KCvc5UninterpretedValueDescriptor = KCvc5UninterpretedValueDescriptor.INT
@@ -97,6 +102,7 @@ class KCvc5Context(
         get() = !isClosed
 
     fun push() {
+        setChoiceEncoding.push()
         currentLevelDeclarations = hashSetOf()
         declarations.add(currentLevelDeclarations)
         currentLevelUninterpretedSorts = hashSetOf()
@@ -107,6 +113,7 @@ class KCvc5Context(
 
     fun pop(n: UInt) {
         repeat(n.toInt()) {
+            setChoiceEncoding.pop()
             declarations.removeLast()
             uninterpretedSorts.removeLast()
 
@@ -350,6 +357,7 @@ class KCvc5Context(
 
 
     override fun close() {
+        setChoiceEncoding.clear()
         if (isClosed) return
         isClosed = true
 
@@ -370,6 +378,8 @@ class KCvc5Context(
     }
 
     class KUninterpretedSortCollector(private val cvc5Ctx: KCvc5Context) : KSortVisitor<Unit> {
+        override fun <E : KSort> visit(sort: KSetSort<E>) = sort.elementSort.accept(this)
+
         override fun visit(sort: KBoolSort) = Unit
 
         override fun visit(sort: KIntSort) = Unit
@@ -414,6 +424,16 @@ class KCvc5Context(
         private val uninterpretedSortCollector: KUninterpretedSortCollector,
         ctx: KContext
     ) : KNonRecursiveTransformer(ctx) {
+
+        override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> {
+            this@KCvc5Context.addDeclaration(ctx.mkSetUniverseDecl(expr.sort))
+            return super.transform(expr)
+        }
+
+        override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> = cacheIfNeed(expr) {
+            this@KCvc5Context.addDeclaration(expr.decl)
+            uninterpretedSortCollector.collect(expr.decl)
+        }
 
         override fun <T : KSort> exprTransformationRequired(expr: KExpr<T>): Boolean = expr !in currentScopeExpressions
 

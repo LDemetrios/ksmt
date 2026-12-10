@@ -25,6 +25,7 @@ import io.ksmt.sort.KBoolSort
 import io.ksmt.sort.KBvSort
 import io.ksmt.sort.KFpSort
 import io.ksmt.sort.KSort
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 import io.ksmt.utils.uncheckedCast
 
@@ -35,7 +36,8 @@ open class KExprSimplifier(override val ctx: KContext) :
     KArithExprSimplifier,
     KBvExprSimplifier,
     KFpExprSimplifier,
-    KArrayExprSimplifier {
+    KArrayExprSimplifier,
+    KSetExprSimplifier {
 
     fun <T : KSort> KContext.preprocess(expr: KEqExpr<T>): KExpr<KBoolSort> =
         if (expr.lhs == expr.rhs) trueExpr else expr
@@ -51,6 +53,9 @@ open class KExprSimplifier(override val ctx: KContext) :
             is KBvSort -> simplifyEqBv(lhs as KExpr<KBvSort>, rhs.uncheckedCast())
             is KFpSort -> simplifyEqFp(lhs as KExpr<KFpSort>, rhs.uncheckedCast())
             is KArraySortBase<*> -> simplifyEqArray(lhs as KExpr<KArraySortBase<KSort>>, rhs.uncheckedCast())
+            is KSetSort<*> -> this@KExprSimplifier.rewrite(
+                simplifyEqSet<KSort>(lhs.uncheckedCast(), rhs.uncheckedCast())
+            )
             is KUninterpretedSort -> simplifyEqUninterpreted(lhs.uncheckedCast(), rhs.uncheckedCast())
             else -> withExpressionsOrdered(lhs, rhs, ::mkEqNoSimplify)
         }

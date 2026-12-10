@@ -1,5 +1,28 @@
 package io.ksmt.expr.transformer
 
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.expr.KSetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.expr.KSetSome
+
+import io.ksmt.expr.KSetEmpty
+import io.ksmt.sort.KSetSort
 import io.ksmt.KContext
 import io.ksmt.expr.KAddArithExpr
 import io.ksmt.expr.KAndBinaryExpr
@@ -176,6 +199,35 @@ import io.ksmt.sort.KUninterpretedSort
 
 
 interface KTransformer : KTransformerBase {
+
+    override fun <E : KSort> transform(expr: KSetInserting<E>): KExpr<KSetSort<E>> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetIsEmpty<E>): KExpr<KBoolSort> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetIsSingleton<E>): KExpr<KBoolSort> = transformApp(expr)
+
+    override fun <E : KSort> transform(expr: KSetSingleton<E>): KExpr<KSetSort<E>> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetUnion<E>): KExpr<KSetSort<E>> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetIntersect<E>): KExpr<KSetSort<E>> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetDifference<E>): KExpr<KSetSort<E>> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetContains<E>): KExpr<KBoolSort> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetSubset<E>): KExpr<KBoolSort> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetCard<E>): KExpr<KIntSort> = transformApp(expr)
+
+    override fun transform(expr: KSetRange): KExpr<KSetSort<KIntSort>> = transformApp(expr)
+
+    override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> = transformApp(expr)
+
+    override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> = transformApp(expr)
+
+    override fun <E : KSort> transform(expr: KSetComprehension<E>): KExpr<KSetSort<E>> = transformApp(expr)
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetFold<E, R>): KExpr<R> = transformApp(expr)
+
+    override fun <E : KSort> transform(expr: KSetChoose<E>): KExpr<E> = transformApp(expr)
+    override fun <E : KSort, R : KSort> transform(expr: KSetMap<E, R>): KExpr<KSetSort<R>> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetFilter<E>): KExpr<KSetSort<E>> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetAll<E>): KExpr<KBoolSort> = transformApp(expr)
+    override fun <E : KSort> transform(expr: KSetSome<E>): KExpr<KBoolSort> = transformApp(expr)
+
     val ctx: KContext
 
     override fun transform(expr: KExpr<*>): Any = error("transformer is not implemented for expr $expr")
@@ -435,4 +487,6 @@ interface KTransformer : KTransformerBase {
 
     // uninterpreted sort value
     override fun transform(expr: KUninterpretedSortValue): KExpr<KUninterpretedSort> = transformValue(expr)
+
+    override fun <E : KSort> transform(expr: KSetEmpty<E>): KExpr<KSetSort<E>> = transformValue(expr)
 }

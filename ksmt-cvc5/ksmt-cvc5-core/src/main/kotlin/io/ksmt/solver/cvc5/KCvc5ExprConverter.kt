@@ -1,5 +1,6 @@
 package io.ksmt.solver.cvc5
 
+import io.ksmt.sort.KSetSort
 import io.github.cvc5.Kind
 import io.github.cvc5.RoundingMode
 import io.github.cvc5.Solver
@@ -82,7 +83,15 @@ open class KCvc5ExprConverter(
             Kind.CONST_ARRAY -> convertNativeConstArrayExpr<KSort>(expr)
             Kind.CONST_INTEGER -> convertNativeConstIntegerExpr(expr)
             Kind.CONST_RATIONAL -> convertNativeConstRealExpr(expr)
-            Kind.CONSTANT -> convert { expr.convertDecl<KSort>().apply(emptyList()) }
+            Kind.CONSTANT -> convert {
+                val decl = expr.convertDecl<KSort>()
+                if (decl is KFuncDecl<KSort> && decl.argSorts.isNotEmpty()) {
+                    val bounds = decl.argSorts.map { mkFreshConstDecl("arg", it) }
+                    mkArrayAnyLambda(bounds, decl.apply(bounds.map { mkConstApp(it) }))
+                } else {
+                    decl.apply(emptyList())
+                }
+            }
             Kind.UNINTERPRETED_SORT_VALUE -> convert {
                 model ?: error("Uninterpreted value without model")
                 model.resolveUninterpretedSortValue(tm.termSort(expr).convertSort(), expr).also {
@@ -95,10 +104,10 @@ open class KCvc5ExprConverter(
             Kind.EQUAL -> expr.convert(::mkEq)
             Kind.DISTINCT -> expr.convertList(::mkDistinct)
             Kind.ITE -> expr.convert(::mkIte)
-            Kind.LEQ -> expr.convertChainable(::mkArithLe, ::mkAnd)
-            Kind.GEQ -> expr.convertChainable(::mkArithGe, ::mkAnd)
-            Kind.LT -> expr.convertChainable(::mkArithLt, ::mkAnd)
-            Kind.GT -> expr.convertChainable(::mkArithGt, ::mkAnd)
+            Kind.LEQ -> expr.convertArithmeticComparison(::mkArithLe)
+            Kind.GEQ -> expr.convertArithmeticComparison(::mkArithGe)
+            Kind.LT -> expr.convertArithmeticComparison(::mkArithLt)
+            Kind.GT -> expr.convertArithmeticComparison(::mkArithGt)
 
             // bool
             Kind.NOT -> expr.convert(::mkNot)
@@ -424,26 +433,57 @@ open class KCvc5ExprConverter(
                 "currently ksmt does not support separation logic"
             )
 
-            Kind.SET_EMPTY,
-            Kind.SET_UNION,
-            Kind.SET_INTER,
-            Kind.SET_MINUS,
-            Kind.SET_SUBSET,
-            Kind.SET_MEMBER,
-            Kind.SET_SINGLETON,
-            Kind.SET_INSERT,
-            Kind.SET_CARD,
-            Kind.SET_COMPLEMENT,
-            Kind.SET_UNIVERSE,
-            Kind.SET_COMPREHENSION,
-            Kind.SET_CHOOSE,
-            Kind.SET_IS_SINGLETON,
-            Kind.SET_MAP,
-            Kind.SET_FILTER,
-            Kind.SET_IS_EMPTY,
-            Kind.SET_ALL,
-            Kind.SET_SOME,
-            Kind.SET_FOLD -> throw KSolverUnsupportedFeatureException("currently ksmt does not support sets")
+            Kind.SET_EMPTY -> convert { mkSetEmpty(tm.termSort(expr).convertSort<KSetSort<KSort>>()) }
+            Kind.SET_SINGLETON -> expr.convert { value: KExpr<KSort> ->
+                mkSetSingleton(value)
+            }
+            Kind.SET_UNION -> expr.convertCascadeBinaryArityOpOrArg { lhs: KExpr<KSetSort<KSort>>, rhs ->
+                mkSetUnion(lhs, rhs)
+            }
+            Kind.SET_INTER -> expr.convertCascadeBinaryArityOpOrArg { lhs: KExpr<KSetSort<KSort>>, rhs ->
+                mkSetIntersect(lhs, rhs)
+            }
+            Kind.SET_MINUS -> expr.convert { lhs: KExpr<KSetSort<KSort>>, rhs: KExpr<KSetSort<KSort>> ->
+                mkSetDifference(lhs, rhs)
+            }
+            Kind.SET_MEMBER -> expr.convert {
+                value: KExpr<KSort>, set: KExpr<KSetSort<KSort>> ->
+                mkSetContains(set, value)
+            }
+            Kind.SET_SUBSET -> expr.convert { lhs: KExpr<KSetSort<KSort>>, rhs: KExpr<KSetSort<KSort>> ->
+                mkSetSubset(lhs, rhs)
+            }
+            Kind.SET_CARD -> expr.convert { set: KExpr<KSetSort<KSort>> ->
+                mkSetCard(set)
+            }
+            Kind.SET_CHOOSE -> expr.convert { set: KExpr<KSetSort<KSort>> -> mkSetChoose(set) }
+            Kind.SET_MAP -> expr.convert { function: KExpr<KArraySort<KSort, KSort>>, set: KExpr<KSetSort<KSort>> ->
+                mkSetMap(set, function)
+            }
+            Kind.SET_FILTER -> expr.convert {
+                function: KExpr<KArraySort<KSort, KBoolSort>>, set: KExpr<KSetSort<KSort>> ->
+                mkSetFilter(set, function)
+            }
+            Kind.SET_ALL -> expr.convert { function: KExpr<KArraySort<KSort, KBoolSort>>, set: KExpr<KSetSort<KSort>> ->
+                mkSetAll(set, function)
+            }
+            Kind.SET_SOME -> expr.convert {
+                function: KExpr<KArraySort<KSort, KBoolSort>>, set: KExpr<KSetSort<KSort>> ->
+                mkSetSome(set, function)
+            }
+            Kind.SET_INSERT -> expr.convertList { args: List<KExpr<KSort>> ->
+                val base: KExpr<KSetSort<KSort>> = args.last().uncheckedCast()
+                args.dropLast(1).fold(base) { set, value -> mkSetInserting(set, value) }
+            }
+            Kind.SET_IS_SINGLETON -> expr.convert { set: KExpr<KSetSort<KSort>> -> mkSetIsSingleton(set) }
+            Kind.SET_IS_EMPTY -> expr.convert { set: KExpr<KSetSort<KSort>> -> mkSetIsEmpty(set) }
+            Kind.SET_COMPLEMENT -> expr.convert { set: KExpr<KSetSort<KSort>> -> mkSetComplement(set) }
+            Kind.SET_UNIVERSE -> convert { mkSetUniverse(tm.termSort(expr).convertSort<KSetSort<KSort>>()) }
+            Kind.SET_COMPREHENSION -> convertNativeSetComprehension(expr)
+            Kind.SET_FOLD -> expr.convert {
+                function: KExpr<KArray2Sort<KSort, KSort, KSort>>, initial: KExpr<KSort>, set: KExpr<KSetSort<KSort>> ->
+                mkSetFold(set, initial, function)
+            }
 
             Kind.RELATION_JOIN,
             Kind.RELATION_PRODUCT,
@@ -617,6 +657,16 @@ open class KCvc5ExprConverter(
                 else -> error("Unknown term of quantifier. Kind of term: ${expr.kind}")
             }
         }
+
+    private fun convertNativeSetComprehension(expr: Term): ExprConversionResult {
+        val variables = tm.termChild(expr, 0)
+        val predicate = tm.mkTerm(Kind.LAMBDA, variables, tm.termChild(expr, 1))
+        val generator = tm.mkTerm(Kind.LAMBDA, variables, tm.termChild(expr, 2))
+        return expr.convert(arrayOf(predicate, generator)) {
+            condition: KExpr<KArraySortBase<KBoolSort>>, value: KExpr<KArraySortBase<KSort>> ->
+            ctx.mkSetComprehension(condition, value)
+        }
+    }
 
     private fun convertNativeLambdaExpr(term: Term) =
         convertNativeQuantifiedBodyExpr(term) { bounds, body ->
@@ -841,6 +891,7 @@ open class KCvc5ExprConverter(
             sort.isBitVector -> mkBvSort(sort.bitVectorSize.toUInt())
             sort.isInteger -> intSort
             sort.isReal -> realSort
+            sort.isSet -> mkSetSort(tm.sortOp(sort) { setElementSort }.convertSort<KSort>())
             sort.isArray -> mkArrayAnySort(
                 domain = convertArrayDomainSort(tm.sortOp(sort) { arrayIndexSort }),
                 range = tm.sortOp(sort) { arrayElementSort }.convertSort()
@@ -922,6 +973,17 @@ open class KCvc5ExprConverter(
                 }
             }
         }
+
+    private inline fun Term.convertArithmeticComparison(
+        crossinline op: (KExpr<KArithSort>, KExpr<KArithSort>) -> KExpr<KBoolSort>
+    ) = convertList { args: List<KExpr<KArithSort>> ->
+        // cvc5 permits an Int term as an operand of a Real comparison without an explicit TO_REAL.
+        val realOperands = args.any { it.sort is KRealSort }
+        val operands = args.map {
+            if (realOperands && it.sort is KIntSort) ctx.mkIntToReal(it.uncheckedCast()).uncheckedCast() else it
+        }
+        ctx.mkAnd(operands.zipWithNext { lhs, rhs -> op(lhs, rhs) })
+    }
 
     inline fun <T : KSort, A0 : KSort> Term.convert(op: (KExpr<A0>) -> KExpr<T>) =
         convert(getChildren(), op)

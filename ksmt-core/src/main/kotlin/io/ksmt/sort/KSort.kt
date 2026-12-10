@@ -8,6 +8,25 @@ abstract class KSort(ctx: KContext) : KAst(ctx) {
     abstract fun <T> accept(visitor: KSortVisitor<T>): T
 }
 
+/** Sort of finite sets with elements of [elementSort]. */
+class KSetSort<E : KSort> internal constructor(
+    ctx: KContext,
+    val elementSort: E
+) : KSort(ctx) {
+    override fun <T> accept(visitor: KSortVisitor<T>): T = visitor.visit(this)
+
+    override fun print(builder: StringBuilder) {
+        builder.append("(Set ")
+        elementSort.print(builder)
+        builder.append(')')
+    }
+
+    override fun hashCode(): Int = hash(javaClass, elementSort)
+
+    override fun equals(other: Any?): Boolean =
+        this === other || (other is KSetSort<*> && elementSort == other.elementSort)
+}
+
 class KBoolSort internal constructor(ctx: KContext) : KSort(ctx) {
     override fun <T> accept(visitor: KSortVisitor<T>): T = visitor.visit(this)
 

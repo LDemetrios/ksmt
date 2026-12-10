@@ -12,6 +12,7 @@ import io.ksmt.sort.KArraySortBase
 import io.ksmt.sort.KBoolSort
 import io.ksmt.sort.KFpSort
 import io.ksmt.sort.KIntSort
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KUninterpretedSort
 import io.ksmt.utils.uncheckedCast
@@ -19,7 +20,7 @@ import io.ksmt.utils.uncheckedCast
 @OptIn(ExperimentalUnsignedTypes::class)
 class AstDeserializer(
     private val serializationCtx: AstSerializationCtx,
-    private val input: AbstractBuffer
+    private val input: AbstractBuffer,
 ) {
     private inline fun <reified T : KAst> readAst(): T {
         val idx = input.readInt()
@@ -57,6 +58,9 @@ class AstDeserializer(
                 }
 
                 AstKind.Decl -> input.deserializeDecl()
+                AstKind.SetUniverseDecl -> serializationCtx.ctx.mkSetUniverseDecl(readSort() as KSetSort<KSort>)
+                AstKind.SetChooseDecl ->
+                    serializationCtx.ctx.mkSetChooseDecl<KSort>(readSort().uncheckedCast())
             }
 
             val entryEndMarker = input.readInt()
@@ -100,12 +104,34 @@ class AstDeserializer(
             SortKind.Array3 -> mkArraySort(readSort(), readSort(), readSort(), readSort())
             SortKind.ArrayN -> mkArrayNSort(readAstArray().uncheckedCast(), readSort())
             SortKind.Uninterpreted -> mkUninterpretedSort(readString())
+            SortKind.Set -> mkSetSort(readSort())
         }
     }
 
     @Suppress("UNCHECKED_CAST", "LongMethod", "ComplexMethod")
     private fun AbstractBuffer.deserializeExpr(kind: ExprKind): KExpr<*> = with(serializationCtx.ctx) {
         when (kind) {
+            ExprKind.SetEmpty -> mkSetEmpty(readSort() as KSetSort<*>)
+            ExprKind.SetSingleton -> mkSetSingletonNoSimplify<KSort>(readExpr())
+            ExprKind.SetInserting -> mkSetInsertingNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetIsEmpty -> mkSetIsEmptyNoSimplify<KSort>(readExpr())
+            ExprKind.SetIsSingleton -> mkSetIsSingletonNoSimplify<KSort>(readExpr())
+            ExprKind.SetUnion -> mkSetUnionNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetIntersect -> mkSetIntersectNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetDifference -> mkSetDifferenceNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetContains -> mkSetContainsNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetSubset -> mkSetSubsetNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetCard -> mkSetCardNoSimplify<KSort>(readExpr())
+            ExprKind.SetUniverse -> mkSetUniverse(readSort() as KSetSort<KSort>)
+            ExprKind.SetComplement -> mkSetComplementNoSimplify<KSort>(readExpr())
+            ExprKind.SetRange -> mkSetRangeNoSimplify(readExpr(), readExpr())
+            ExprKind.SetComprehension -> mkSetComprehensionNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetFold -> mkSetFoldNoSimplify<KSort, KSort>(readExpr(), readExpr(), readExpr())
+            ExprKind.SetChoose -> mkSetChooseNoSimplify<KSort>(readExpr())
+            ExprKind.SetMap -> mkSetMapNoSimplify<KSort, KSort>(readExpr(), readExpr())
+            ExprKind.SetFilter -> mkSetFilterNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetAll -> mkSetAllNoSimplify<KSort>(readExpr(), readExpr())
+            ExprKind.SetSome -> mkSetSomeNoSimplify<KSort>(readExpr(), readExpr())
             ExprKind.FunctionApp -> mkApp(readDecl(), readAstArray() as List<KExpr<*>>)
             ExprKind.Const -> mkConstApp(readDecl())
             ExprKind.AndExpr -> mkAndNoSimplify(readAstArray() as List<KExpr<KBoolSort>>)
@@ -182,8 +208,9 @@ class AstDeserializer(
                 exponentSize = readUInt(),
                 significand = readAst(),
                 biasedExponent = readAst(),
-                signBit = readBoolean()
+                signBit = readBoolean(),
             )
+
             ExprKind.FpRoundingModeExpr -> mkFpRoundingModeExpr(readEnum())
             ExprKind.FpAbsExpr -> deserialize(::mkFpAbsExprNoSimplify)
             ExprKind.FpNegationExpr -> deserialize(::mkFpNegationExprNoSimplify)
@@ -217,46 +244,59 @@ class AstDeserializer(
             ExprKind.RealToFpExpr -> mkRealToFpExprNoSimplify(readSort() as KFpSort, readExpr(), readExpr())
             ExprKind.BvToFpExpr -> mkBvToFpExprNoSimplify(readSort() as KFpSort, readExpr(), readExpr(), readBoolean())
             ExprKind.ArrayStore -> mkArrayStoreNoSimplify(
-                readExpr(), readExpr(), readExpr()
+                readExpr(), readExpr(), readExpr(),
             )
+
             ExprKind.Array2Store -> mkArrayStoreNoSimplify(
-                readExpr(), readExpr(), readExpr(), readExpr()
+                readExpr(), readExpr(), readExpr(), readExpr(),
             )
+
             ExprKind.Array3Store -> mkArrayStoreNoSimplify(
-                readExpr(), readExpr(), readExpr(), readExpr(), readExpr()
+                readExpr(), readExpr(), readExpr(), readExpr(), readExpr(),
             )
+
             ExprKind.ArrayNStore -> mkArrayNStoreNoSimplify(
-                readExpr(), readAstArray() as List<KExpr<KSort>>, readExpr()
+                readExpr(), readAstArray() as List<KExpr<KSort>>, readExpr(),
             )
+
             ExprKind.ArraySelect -> mkArraySelectNoSimplify(
-                readExpr(), readExpr()
+                readExpr(), readExpr(),
             )
+
             ExprKind.Array2Select -> mkArraySelectNoSimplify(
-                readExpr(), readExpr(), readExpr()
+                readExpr(), readExpr(), readExpr(),
             )
+
             ExprKind.Array3Select -> mkArraySelectNoSimplify(
-                readExpr(), readExpr(), readExpr(), readExpr()
+                readExpr(), readExpr(), readExpr(), readExpr(),
             )
+
             ExprKind.ArrayNSelect -> mkArrayNSelectNoSimplify(
-                readExpr(), readAstArray() as List<KExpr<KSort>>
+                readExpr(), readAstArray() as List<KExpr<KSort>>,
             )
+
             ExprKind.ArrayConst -> mkArrayConst(readSort() as KArraySortBase<KSort>, readExpr())
             ExprKind.FunctionAsArray -> mkFunctionAsArray(
                 readSort() as KArraySortBase<KSort>,
-                readDecl() as KFuncDecl<KSort>
+                readDecl() as KFuncDecl<KSort>,
             )
+
             ExprKind.ArrayLambda -> mkArrayLambda(
-                readDecl(), readExpr()
+                readDecl(), readExpr(),
             )
+
             ExprKind.Array2Lambda -> mkArrayLambda(
-                readDecl(), readDecl(), readExpr()
+                readDecl(), readDecl(), readExpr(),
             )
+
             ExprKind.Array3Lambda -> mkArrayLambda(
-                readDecl(), readDecl(), readDecl(), readExpr()
+                readDecl(), readDecl(), readDecl(), readExpr(),
             )
+
             ExprKind.ArrayNLambda -> mkArrayNLambda(
-                readAstArray() as List<KDecl<KSort>>, readExpr()
+                readAstArray() as List<KDecl<KSort>>, readExpr(),
             )
+
             ExprKind.AddArithExpr -> mkArithAddNoSimplify(readAstArray() as List<KExpr<KArithSort>>)
             ExprKind.MulArithExpr -> mkArithMulNoSimplify(readAstArray() as List<KExpr<KArithSort>>)
             ExprKind.SubArithExpr -> mkArithSubNoSimplify(readAstArray() as List<KExpr<KArithSort>>)
@@ -280,30 +320,31 @@ class AstDeserializer(
                 val bounds = readAstArray()
                 mkExistentialQuantifier(readExpr(), bounds as List<KDecl<*>>)
             }
+
             ExprKind.UniversalQuantifier -> {
                 val bounds = readAstArray()
                 mkUniversalQuantifier(readExpr(), bounds as List<KDecl<*>>)
             }
+
             ExprKind.UninterpretedSortValue -> {
                 mkUninterpretedSortValue(readSort() as KUninterpretedSort, readInt())
             }
         }
     }
-    
+
     private inline fun <S : KSort, A0 : KSort> deserialize(
-        op: (KExpr<A0>) -> KExpr<S>
+        op: (KExpr<A0>) -> KExpr<S>,
     ): KExpr<S> = op(readExpr())
 
     private inline fun <S : KSort, A0 : KSort, A1 : KSort> deserialize(
-        op: (KExpr<A0>, KExpr<A1>) -> KExpr<S>
+        op: (KExpr<A0>, KExpr<A1>) -> KExpr<S>,
     ): KExpr<S> = op(readExpr(), readExpr())
 
     private inline fun <S : KSort, A0 : KSort, A1 : KSort, A2 : KSort> deserialize(
-        op: (KExpr<A0>, KExpr<A1>, KExpr<A2>) -> KExpr<S>
+        op: (KExpr<A0>, KExpr<A1>, KExpr<A2>) -> KExpr<S>,
     ): KExpr<S> = op(readExpr(), readExpr(), readExpr())
 
     private inline fun <S : KSort, A0 : KSort, A1 : KSort, A2 : KSort, A3 : KSort> deserialize(
-        op: (KExpr<A0>, KExpr<A1>, KExpr<A2>, KExpr<A3>) -> KExpr<S>
+        op: (KExpr<A0>, KExpr<A1>, KExpr<A2>, KExpr<A3>) -> KExpr<S>,
     ): KExpr<S> = op(readExpr(), readExpr(), readExpr(), readExpr())
-
 }

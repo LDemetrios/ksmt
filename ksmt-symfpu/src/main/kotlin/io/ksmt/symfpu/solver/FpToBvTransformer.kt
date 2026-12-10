@@ -71,6 +71,28 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
+import io.ksmt.expr.KSetEmpty
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.expr.KSetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.expr.KSetSome
 import io.ksmt.sort.KUninterpretedSort
 import io.ksmt.symfpu.operations.PackedFp
 import io.ksmt.symfpu.operations.UnpackedFp
@@ -104,6 +126,23 @@ import io.ksmt.utils.asExpr
 import io.ksmt.utils.uncheckedCast
 
 class FpToBvTransformer(ctx: KContext, private val packedBvOptimization: Boolean) : KNonRecursiveTransformer(ctx) {
+
+    override fun <E : KSort> transform(expr: KSetInserting<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformed(expr, expr.set, expr.value) { set, value ->
+            ctx.mkSetInsertingNoSimplify<KSort>(
+                set.uncheckedCast(), packToBvIfUnpacked(value).uncheckedCast()
+            ).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetIsEmpty<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformed(expr, expr.set) { set ->
+            ctx.mkSetIsEmptyNoSimplify<KSort>(set.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetIsSingleton<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformed(expr, expr.set) { set ->
+            ctx.mkSetIsSingletonNoSimplify<KSort>(set.uncheckedCast()).uncheckedCast()
+        }
     private val mapFpToBvDecl = mutableMapOf<KDecl<*>, KDecl<*>>()
     private val reverseMapBvToFpDecl = mutableMapOf<KDecl<*>, KDecl<*>>()
 
@@ -186,7 +225,7 @@ class FpToBvTransformer(ctx: KContext, private val packedBvOptimization: Boolean
                 unpacked.uncheckedCast<_, KExpr<T>>()
             }
 
-            expr.sort is KArraySortBase<*> -> {
+            expr.sort is KArraySortBase<*> || expr.sort is KSetSort<*> -> {
                 transformDecl(expr.decl).apply(emptyList())
             }
 
@@ -563,12 +602,110 @@ class FpToBvTransformer(ctx: KContext, private val packedBvOptimization: Boolean
     }
 
     private fun transformSortRemoveFP(sort: KSort) = sort.accept(fpSortRewriter)
+
+    override fun <E : KSort> transform(expr: KSetSingleton<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformed(expr, expr.value) { value ->
+            ctx.mkSetSingletonNoSimplify<KSort>(packToBvIfUnpacked(value).uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetUnion<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformed(expr, expr.lhs, expr.rhs) { lhs, rhs ->
+            ctx.mkSetUnionNoSimplify<KSort>(lhs.uncheckedCast(), rhs.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetIntersect<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformed(expr, expr.lhs, expr.rhs) { lhs, rhs ->
+            ctx.mkSetIntersectNoSimplify<KSort>(lhs.uncheckedCast(), rhs.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetDifference<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformed(expr, expr.lhs, expr.rhs) { lhs, rhs ->
+            ctx.mkSetDifferenceNoSimplify<KSort>(lhs.uncheckedCast(), rhs.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetContains<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformed(expr, expr.set, expr.value) { set, value ->
+            ctx.mkSetContainsNoSimplify<KSort>(
+                set.uncheckedCast(), packToBvIfUnpacked(value).uncheckedCast()
+            ).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetSubset<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformed(expr, expr.lhs, expr.rhs) { lhs, rhs ->
+            ctx.mkSetSubsetNoSimplify<KSort>(lhs.uncheckedCast(), rhs.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetCard<E>): KExpr<KIntSort> =
+        transformExprAfterTransformed(expr, expr.set) { set ->
+            ctx.mkSetCardNoSimplify<KSort>(set.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetChoose<E>): KExpr<E> =
+        transformExprAfterTransformed(expr, expr.set) { set ->
+            // FP and BV element sorts can map to the same BV sort, but their choice functions must stay distinct.
+            if (declContainsFp(expr.decl)) {
+                throw KSolverUnsupportedFeatureException("SymFPU does not support set choice over FP-containing sorts")
+            }
+            ctx.mkSetChooseNoSimplify<KSort>(set.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetMap<E, R>): KExpr<KSetSort<R>> =
+        transformExprAfterTransformed(expr, expr.set, expr.function) { set, function ->
+            ctx.mkSetMapNoSimplify<KSort, KSort>(set.uncheckedCast(), function.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetFilter<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformed(expr, expr.set, expr.predicate) { set, predicate ->
+            ctx.mkSetFilterNoSimplify<KSort>(set.uncheckedCast(), predicate.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetAll<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformed(expr, expr.set, expr.predicate) { set, predicate ->
+            ctx.mkSetAllNoSimplify<KSort>(set.uncheckedCast(), predicate.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetSome<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformed(expr, expr.set, expr.predicate) { set, predicate ->
+            ctx.mkSetSomeNoSimplify<KSort>(set.uncheckedCast(), predicate.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun transform(expr: KSetRange): KExpr<KSetSort<KIntSort>> =
+        transformExprAfterTransformed(expr, expr.low, expr.high) { low, high ->
+            ctx.mkSetRangeNoSimplify(low.uncheckedCast(), high.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> =
+        ctx.mkSetUniverse(ctx.mkSetSort(transformSortRemoveFP(expr.sort.elementSort))).uncheckedCast()
+
+    override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformed(expr, expr.set) { set ->
+            ctx.mkSetComplementNoSimplify<KSort>(set.uncheckedCast()).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetComprehension<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformed(expr, expr.predicate, expr.generator) { predicate, generator ->
+            ctx.mkSetComprehensionNoSimplify<KSort>(
+                predicate.uncheckedCast(), generator.uncheckedCast()
+            ).uncheckedCast()
+        }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetFold<E, R>): KExpr<R> =
+        transformExprAfterTransformed(expr, expr.set, expr.initial, expr.function) { set, initial, function ->
+            ctx.mkSetFoldNoSimplify<KSort, KSort>(
+                set.uncheckedCast(), packToBvIfUnpacked(initial).uncheckedCast(), function.uncheckedCast()
+            ).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetEmpty<E>): KExpr<KSetSort<E>> =
+        ctx.mkSetEmpty(ctx.mkSetSort(transformSortRemoveFP(expr.sort.elementSort))).uncheckedCast()
     private fun sortContainsFP(curSort: KSort): Boolean = curSort.accept(fpSortDetector)
 
     private fun <T : KSort> declContainsFp(decl: KDecl<T>) =
         sortContainsFP(decl.sort) || decl.argSorts.any { sortContainsFP(it) }
 
     private class FpSortDetector : KSortVisitor<Boolean> {
+        override fun <E : KSort> visit(sort: KSetSort<E>): Boolean = sort.elementSort.accept(this)
+
         override fun <S : KFpSort> visit(sort: S): Boolean = true
 
         override fun visit(sort: KFpRoundingModeSort): Boolean =
@@ -599,6 +736,8 @@ class FpToBvTransformer(ctx: KContext, private val packedBvOptimization: Boolean
     }
 
     private class FpSortRewriter(val ctx: KContext) : KSortVisitor<KSort> {
+        override fun <E : KSort> visit(sort: KSetSort<E>): KSort = ctx.mkSetSort(sort.elementSort.accept(this))
+
         override fun <S : KFpSort> visit(sort: S): KSort =
             ctx.mkBvSort(sort.exponentBits + sort.significandBits)
 

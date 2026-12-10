@@ -11,6 +11,7 @@ import com.microsoft.z3.getNativeSorts
 import com.microsoft.z3.getSortUniverse
 import io.ksmt.KContext
 import io.ksmt.decl.KDecl
+import io.ksmt.decl.KSetChooseDecl
 import io.ksmt.expr.KExpr
 import io.ksmt.expr.KUninterpretedSortValue
 import io.ksmt.expr.rewrite.simplify.castRealValue
@@ -22,6 +23,9 @@ import io.ksmt.solver.model.KFuncInterpEntryWithVars
 import io.ksmt.solver.model.KFuncInterpVarsFree
 import io.ksmt.solver.model.KFuncInterpWithVars
 import io.ksmt.solver.model.KModelImpl
+import io.ksmt.solver.model.buildSetChoiceInterpretations
+import io.ksmt.solver.model.collectSetChoices
+import io.ksmt.solver.model.KModelEvaluator
 import io.ksmt.sort.KArithSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KUninterpretedSort
@@ -60,8 +64,17 @@ open class KZ3Model(
     }
 
     override val declarations: Set<KDecl<*>> by lazy {
-        constantDeclarations + functionDeclarations
+        constantDeclarations + functionDeclarations + choiceInterpretations.keys
     }
+
+    private val choiceInterpretations by lazy {
+        buildSetChoiceInterpretations(
+            z3Ctx.setChoiceEncoding.choiceTracker.choices, constantDeclarations + functionDeclarations
+        ) { evalNative(it, isComplete = true) }
+    }
+
+    private val choiceEvaluator by lazy { KModelEvaluator(ctx, this, isComplete = false) }
+    private val choiceEvaluatorWithCompletion by lazy { KModelEvaluator(ctx, this, isComplete = true) }
 
     private val interpretations = hashMapOf<KDecl<*>, KFuncInterp<*>?>()
     private val uninterpretedSortValues = hashMapOf<KUninterpretedSort, UninterpretedSortValueContext>()
@@ -72,7 +85,7 @@ open class KZ3Model(
             val uninterpretedSortValue = z3Ctx.findInternalConstDeclAssociatedUninterpretedSortValue(it)
             if (uninterpretedSortValue == null) {
                 // normal decl
-                it.convertDecl<KSort>()
+                it.convertDecl<KSort>().takeUnless(z3Ctx.setChoiceEncoding::isChoiceArrayDeclaration)
             } else {
                 // internal decl
                 val valueContext = getUninterpretedSortContext(uninterpretedSortValue.sort)
@@ -88,6 +101,11 @@ open class KZ3Model(
         ctx.ensureContextMatch(expr)
         ensureContextActive()
 
+        if (collectSetChoices(expr).isEmpty()) return evalNative(expr, isComplete)
+        return if (isComplete) choiceEvaluatorWithCompletion.apply(expr) else choiceEvaluator.apply(expr)
+    }
+
+    private fun <T : KSort> evalNative(expr: KExpr<T>, isComplete: Boolean): KExpr<T> {
         val z3Expr = with(internalizer) { expr.internalizeExpr() }
         val z3Result = z3Ctx.temporaryAst(model.evalNative(z3Expr, isComplete))
 
@@ -122,6 +140,7 @@ open class KZ3Model(
             ctx.ensureContextMatch(decl)
             ensureContextActive()
 
+            if (decl is KSetChooseDecl<*>) return@getOrPut choiceInterpretations[decl]
             if (decl !in declarations) return@getOrPut null
 
             val z3Decl = with(internalizer) { decl.internalizeDecl() }

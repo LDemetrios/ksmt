@@ -21,11 +21,12 @@ class TestProtocolModel private constructor(
     private val _create: RdCall<Unit, Unit>,
     private val _delete: RdCall<Unit, Unit>,
     private val _parseFile: RdCall<String, List<Long>>,
+    private val _parseBenchmark: RdCall<TestParseBenchmarkParams, List<Long>>,
     private val _convertAssertions: RdCall<List<Long>, TestConversionResult>,
     private val _internalizeAndConvertBitwuzla: RdCall<TestInternalizeAndConvertParams, TestConversionResult>,
     private val _internalizeAndConvertYices: RdCall<TestInternalizeAndConvertParams, TestConversionResult>,
     private val _internalizeAndConvertCvc5: RdCall<TestInternalizeAndConvertParams, TestConversionResult>,
-    private val _createSolver: RdCall<Int, Int>,
+    private val _createSolver: RdCall<TestCreateSolverParams, Int>,
     private val _assert: RdCall<TestAssertParams, Unit>,
     private val _check: RdCall<Int, TestCheckResult>,
     private val _exprToString: RdCall<Long, String>,
@@ -45,7 +46,9 @@ class TestProtocolModel private constructor(
             serializers.register(EqualityCheckAssumptionsParams)
             serializers.register(TestAssertParams)
             serializers.register(TestCheckResult)
+            serializers.register(TestCreateSolverParams)
             serializers.register(TestConversionResult)
+            serializers.register(TestParseBenchmarkParams)
             serializers.register(TestInternalizeAndConvertParams)
         }
         
@@ -72,7 +75,7 @@ class TestProtocolModel private constructor(
         private val __LongListSerializer = FrameworkMarshallers.Long.list()
         private val __IntNullableSerializer = FrameworkMarshallers.Int.nullable()
         
-        const val serializationHash = -2815464060158594303L
+        const val serializationHash = -7826033450707543444L
         
     }
     override val serializersOwner: ISerializersOwner get() = TestProtocolModel
@@ -96,6 +99,11 @@ class TestProtocolModel private constructor(
     val parseFile: RdCall<String, List<Long>> get() = _parseFile
     
     /**
+     * Parse a benchmark query with its native source parser
+     */
+    val parseBenchmark: RdCall<TestParseBenchmarkParams, List<Long>> get() = _parseBenchmark
+
+    /**
      * Convert native solver expression into KSMT
      */
     val convertAssertions: RdCall<List<Long>, TestConversionResult> get() = _convertAssertions
@@ -118,7 +126,7 @@ class TestProtocolModel private constructor(
     /**
      * Create solver
      */
-    val createSolver: RdCall<Int, Int> get() = _createSolver
+    val createSolver: RdCall<TestCreateSolverParams, Int> get() = _createSolver
     
     /**
      * Assert expr
@@ -170,6 +178,7 @@ class TestProtocolModel private constructor(
         _create.async = true
         _delete.async = true
         _parseFile.async = true
+        _parseBenchmark.async = true
         _convertAssertions.async = true
         _internalizeAndConvertBitwuzla.async = true
         _internalizeAndConvertYices.async = true
@@ -190,6 +199,7 @@ class TestProtocolModel private constructor(
         bindableChildren.add("create" to _create)
         bindableChildren.add("delete" to _delete)
         bindableChildren.add("parseFile" to _parseFile)
+        bindableChildren.add("parseBenchmark" to _parseBenchmark)
         bindableChildren.add("convertAssertions" to _convertAssertions)
         bindableChildren.add("internalizeAndConvertBitwuzla" to _internalizeAndConvertBitwuzla)
         bindableChildren.add("internalizeAndConvertYices" to _internalizeAndConvertYices)
@@ -212,11 +222,12 @@ class TestProtocolModel private constructor(
         RdCall<Unit, Unit>(FrameworkMarshallers.Void, FrameworkMarshallers.Void),
         RdCall<Unit, Unit>(FrameworkMarshallers.Void, FrameworkMarshallers.Void),
         RdCall<String, List<Long>>(FrameworkMarshallers.String, __LongListSerializer),
+        RdCall<TestParseBenchmarkParams, List<Long>>(TestParseBenchmarkParams, __LongListSerializer),
         RdCall<List<Long>, TestConversionResult>(__LongListSerializer, TestConversionResult),
         RdCall<TestInternalizeAndConvertParams, TestConversionResult>(TestInternalizeAndConvertParams, TestConversionResult),
         RdCall<TestInternalizeAndConvertParams, TestConversionResult>(TestInternalizeAndConvertParams, TestConversionResult),
         RdCall<TestInternalizeAndConvertParams, TestConversionResult>(TestInternalizeAndConvertParams, TestConversionResult),
-        RdCall<Int, Int>(FrameworkMarshallers.Int, FrameworkMarshallers.Int),
+        RdCall<TestCreateSolverParams, Int>(TestCreateSolverParams, FrameworkMarshallers.Int),
         RdCall<TestAssertParams, Unit>(TestAssertParams, FrameworkMarshallers.Void),
         RdCall<Int, TestCheckResult>(FrameworkMarshallers.Int, TestCheckResult),
         RdCall<Long, String>(FrameworkMarshallers.Long, FrameworkMarshallers.String),
@@ -237,6 +248,7 @@ class TestProtocolModel private constructor(
             print("create = "); _create.print(printer); println()
             print("delete = "); _delete.print(printer); println()
             print("parseFile = "); _parseFile.print(printer); println()
+            print("parseBenchmark = "); _parseBenchmark.print(printer); println()
             print("convertAssertions = "); _convertAssertions.print(printer); println()
             print("internalizeAndConvertBitwuzla = "); _internalizeAndConvertBitwuzla.print(printer); println()
             print("internalizeAndConvertYices = "); _internalizeAndConvertYices.print(printer); println()
@@ -260,6 +272,7 @@ class TestProtocolModel private constructor(
             _create.deepClonePolymorphic(),
             _delete.deepClonePolymorphic(),
             _parseFile.deepClonePolymorphic(),
+            _parseBenchmark.deepClonePolymorphic(),
             _convertAssertions.deepClonePolymorphic(),
             _internalizeAndConvertBitwuzla.deepClonePolymorphic(),
             _internalizeAndConvertYices.deepClonePolymorphic(),
@@ -535,7 +548,7 @@ data class TestCheckResult (
 
 
 /**
- * #### Generated from [TestProtocolModel.kt:39]
+ * #### Generated from [TestProtocolModel.kt:44]
  */
 data class TestConversionResult (
     val expressions: List<io.ksmt.KAst>
@@ -592,7 +605,70 @@ data class TestConversionResult (
 
 
 /**
- * #### Generated from [TestProtocolModel.kt:43]
+ * #### Generated from [TestProtocolModel.kt:39]
+ */
+data class TestCreateSolverParams (
+    val timeout: Int,
+    val forEquality: Boolean
+) : IPrintable {
+    //companion
+
+    companion object : IMarshaller<TestCreateSolverParams> {
+        override val _type: KClass<TestCreateSolverParams> = TestCreateSolverParams::class
+
+        @Suppress("UNCHECKED_CAST")
+        override fun read(ctx: SerializationCtx, buffer: AbstractBuffer): TestCreateSolverParams  {
+            val timeout = buffer.readInt()
+            val forEquality = buffer.readBool()
+            return TestCreateSolverParams(timeout, forEquality)
+        }
+
+        override fun write(ctx: SerializationCtx, buffer: AbstractBuffer, value: TestCreateSolverParams)  {
+            buffer.writeInt(value.timeout)
+            buffer.writeBool(value.forEquality)
+        }
+
+
+    }
+    //fields
+    //methods
+    //initializer
+    //secondary constructor
+    //equals trait
+    override fun equals(other: Any?): Boolean  {
+        if (this === other) return true
+        if (other == null || other::class != this::class) return false
+
+        other as TestCreateSolverParams
+
+        if (timeout != other.timeout) return false
+        if (forEquality != other.forEquality) return false
+
+        return true
+    }
+    //hash code trait
+    override fun hashCode(): Int  {
+        var __r = 0
+        __r = __r*31 + timeout.hashCode()
+        __r = __r*31 + forEquality.hashCode()
+        return __r
+    }
+    //pretty print
+    override fun print(printer: PrettyPrinter)  {
+        printer.println("TestCreateSolverParams (")
+        printer.indent {
+            print("timeout = "); timeout.print(printer); println()
+            print("forEquality = "); forEquality.print(printer); println()
+        }
+        printer.print(")")
+    }
+    //deepClone
+    //contexts
+}
+
+
+/**
+ * #### Generated from [TestProtocolModel.kt:54]
  */
 data class TestInternalizeAndConvertParams (
     val expressions: List<io.ksmt.KAst>
@@ -640,6 +716,75 @@ data class TestInternalizeAndConvertParams (
         printer.println("TestInternalizeAndConvertParams (")
         printer.indent {
             print("expressions = "); expressions.print(printer); println()
+        }
+        printer.print(")")
+    }
+    //deepClone
+    //contexts
+}
+
+
+/**
+ * #### Generated from [TestProtocolModel.kt:48]
+ */
+data class TestParseBenchmarkParams (
+    val script: String,
+    val source: String,
+    val commandLine: String
+) : IPrintable {
+    //companion
+
+    companion object : IMarshaller<TestParseBenchmarkParams> {
+        override val _type: KClass<TestParseBenchmarkParams> = TestParseBenchmarkParams::class
+
+        @Suppress("UNCHECKED_CAST")
+        override fun read(ctx: SerializationCtx, buffer: AbstractBuffer): TestParseBenchmarkParams  {
+            val script = buffer.readString()
+            val source = buffer.readString()
+            val commandLine = buffer.readString()
+            return TestParseBenchmarkParams(script, source, commandLine)
+        }
+
+        override fun write(ctx: SerializationCtx, buffer: AbstractBuffer, value: TestParseBenchmarkParams)  {
+            buffer.writeString(value.script)
+            buffer.writeString(value.source)
+            buffer.writeString(value.commandLine)
+        }
+
+
+    }
+    //fields
+    //methods
+    //initializer
+    //secondary constructor
+    //equals trait
+    override fun equals(other: Any?): Boolean  {
+        if (this === other) return true
+        if (other == null || other::class != this::class) return false
+
+        other as TestParseBenchmarkParams
+
+        if (script != other.script) return false
+        if (source != other.source) return false
+        if (commandLine != other.commandLine) return false
+
+        return true
+    }
+    //hash code trait
+    override fun hashCode(): Int  {
+        var __r = 0
+        __r = __r*31 + script.hashCode()
+        __r = __r*31 + source.hashCode()
+        __r = __r*31 + commandLine.hashCode()
+        return __r
+    }
+    //pretty print
+    override fun print(printer: PrettyPrinter)  {
+        printer.println("TestParseBenchmarkParams (")
+        printer.indent {
+            print("script = "); script.print(printer); println()
+            print("source = "); source.print(printer); println()
+            print("commandLine = "); commandLine.print(printer); println()
         }
         printer.print(")")
     }

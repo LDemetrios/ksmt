@@ -112,6 +112,7 @@ open class KZ3Solver(private val ctx: KContext) : KSolver<KZ3SolverConfiguration
         ctx.ensureContextMatch(expr)
 
         val z3Expr = with(exprInternalizer) { expr.internalizeExpr() }
+        assertChoiceAxioms(expr)
         solver.solverAssert(z3Expr)
 
         z3Ctx.assertPendingAxioms(solver)
@@ -127,6 +128,8 @@ open class KZ3Solver(private val ctx: KContext) : KSolver<KZ3SolverConfiguration
         val z3TrackVar = with(exprInternalizer) { trackExpr.internalizeExpr() }
 
         trackedAssertions.put(z3TrackVar, expr)
+
+        assertChoiceAxioms(expr)
 
         solver.solverAssertAndTrack(z3Expr, z3TrackVar)
 
@@ -163,6 +166,8 @@ open class KZ3Solver(private val ctx: KContext) : KSolver<KZ3SolverConfiguration
 
         solver.updateTimeout(timeout)
 
+        assumptions.forEach(::assertChoiceAxioms)
+        z3Ctx.assertPendingAxioms(solver)
         solver.solverCheckAssumptions(z3Assumptions).processCheckResult()
     }
 
@@ -175,6 +180,12 @@ open class KZ3Solver(private val ctx: KContext) : KSolver<KZ3SolverConfiguration
         val z3Model = KZ3Model(solver.model, ctx, z3Ctx, exprInternalizer)
         return KNativeSolverModel(z3Model).also {
             lastModel = it
+        }
+    }
+
+    private fun assertChoiceAxioms(expr: KExpr<*>) {
+        z3Ctx.setChoiceEncoding.assertAxioms(expr) { constraint ->
+            solver.solverAssert(with(exprInternalizer) { constraint.internalizeExpr() })
         }
     }
 

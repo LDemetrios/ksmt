@@ -2,9 +2,13 @@ import de.undercouch.gradle.tasks.download.DownloadExtension
 import org.gradle.api.Project
 import org.gradle.api.plugins.ExtensionAware
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 fun Project.download(url: String, target: File) {
     if (!target.exists()) {
+        check(!gradle.startParameter.isOffline) { "Offline mode: missing $target (source: $url)" }
+        target.parentFile.mkdirs()
         donwloadWithRetries(url, target, downloadRetries = 3)
     }
 }
@@ -14,6 +18,7 @@ private fun Project.download(): DownloadExtension =
 
 
 private fun Project.donwloadWithRetries(url: String, target: File, downloadRetries: Int) {
+    val partial = target.resolveSibling("${target.name}.part")
     for (attempt in 0..downloadRetries) {
         try {
             if (attempt != 0) {
@@ -21,11 +26,13 @@ private fun Project.donwloadWithRetries(url: String, target: File, downloadRetri
             }
             download().run {
                 src(url)
-                dest(target)
-                overwrite(false)
+                dest(partial)
+                overwrite(true)
             }
+            Files.move(partial.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             return
         } catch (ex: Exception) {
+            partial.delete()
             println("Download failed with: ${ex.message}")
             if (attempt == downloadRetries) {
                 throw ex

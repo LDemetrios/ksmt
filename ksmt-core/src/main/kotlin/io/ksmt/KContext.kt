@@ -424,6 +424,67 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
+import io.ksmt.expr.KSetEmpty
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.decl.KSetInsertingDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.decl.KSetIsEmptyDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.decl.KSetIsSingletonDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetIsSingleton
+import io.ksmt.decl.KSetSingletonDecl
+import io.ksmt.expr.KSetUnion
+import io.ksmt.decl.KSetUnionDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.decl.KSetIntersectDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.decl.KSetDifferenceDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.decl.KSetContainsDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.decl.KSetSubsetDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetChoose
+import io.ksmt.decl.KSetCardDecl
+import io.ksmt.decl.KSetRangeDecl
+import io.ksmt.decl.KSetUniverseDecl
+import io.ksmt.decl.KSetComplementDecl
+import io.ksmt.decl.KSetComprehensionDecl
+import io.ksmt.decl.KSetFoldDecl
+import io.ksmt.decl.KSetChooseDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetCard
+import io.ksmt.expr.rewrite.simplify.simplifySetRange
+import io.ksmt.expr.rewrite.simplify.simplifySetComplement
+import io.ksmt.expr.rewrite.simplify.simplifySetComprehension
+import io.ksmt.expr.rewrite.simplify.simplifySetFold
+import io.ksmt.expr.rewrite.simplify.simplifySetChoose
+import io.ksmt.expr.KSetMap
+import io.ksmt.decl.KSetMapDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.decl.KSetFilterDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.decl.KSetAllDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetAll
+import io.ksmt.expr.KSetSome
+import io.ksmt.decl.KSetSomeDecl
+import io.ksmt.expr.rewrite.simplify.simplifySetSome
+import io.ksmt.decl.KSetEmptyDecl
 import io.ksmt.sort.KUninterpretedSort
 import io.ksmt.utils.DefaultValueSampler
 import io.ksmt.utils.FpUtils.biasFpExponent
@@ -522,6 +583,465 @@ open class KContext(
      * Create a Bool sort.
      * */
     fun mkBoolSort(): KBoolSort = boolSort
+
+    private val setInsertingCache = mkAstInterner<KSetInserting<*>>()
+
+    open fun <E : KSort> mkSetInserting(set: KExpr<KSetSort<E>>, value: KExpr<E>): KExpr<KSetSort<E>> =
+        mkSimplified(set, value, KContext::simplifySetInserting, ::mkSetInsertingNoSimplify)
+
+    open fun <E : KSort> mkSetInsertingNoSimplify(set: KExpr<KSetSort<E>>, value: KExpr<E>): KSetInserting<E> =
+        setInsertingCache.createIfContextActive {
+            ensureContextMatch(set, value)
+            require(set.sort.elementSort == value.sort) { "Set element sort mismatch" }
+            KSetInserting(this, set, value)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetInsertingDecl(set: KSetSort<E>, value: E): KSetInsertingDecl<E> =
+        KSetInsertingDecl(this, set, value)
+
+    private val setIsEmptyCache = mkAstInterner<KSetIsEmpty<*>>()
+
+    open fun <E : KSort> mkSetIsEmpty(set: KExpr<KSetSort<E>>): KExpr<KBoolSort> =
+        mkSimplified(set, KContext::simplifySetIsEmpty, ::mkSetIsEmptyNoSimplify)
+
+    open fun <E : KSort> mkSetIsEmptyNoSimplify(set: KExpr<KSetSort<E>>): KSetIsEmpty<E> =
+        setIsEmptyCache.createIfContextActive {
+            ensureContextMatch(set)
+            KSetIsEmpty(this, set)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetIsEmptyDecl(set: KSetSort<E>): KSetIsEmptyDecl<E> =
+        KSetIsEmptyDecl(this, set)
+
+    private val setIsSingletonCache = mkAstInterner<KSetIsSingleton<*>>()
+
+    /**
+     * Check whether a set has one element. Z3 uses native cardinality, which has known correctness bugs.
+     * Results simplified by KSMT do not depend on native cardinality.
+     */
+    open fun <E : KSort> mkSetIsSingleton(set: KExpr<KSetSort<E>>): KExpr<KBoolSort> =
+        mkSimplified(set, KContext::simplifySetIsSingleton, ::mkSetIsSingletonNoSimplify)
+
+    open fun <E : KSort> mkSetIsSingletonNoSimplify(set: KExpr<KSetSort<E>>): KSetIsSingleton<E> =
+        setIsSingletonCache.createIfContextActive {
+            ensureContextMatch(set)
+            KSetIsSingleton(this, set)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetIsSingletonDecl(set: KSetSort<E>): KSetIsSingletonDecl<E> =
+        KSetIsSingletonDecl(this, set)
+
+
+    private val setSingletonCache = mkAstInterner<KSetSingleton<*>>()
+
+    /** Singleton operation on finite sets. */
+    open fun <E : KSort> mkSetSingleton(value: KExpr<E>): KExpr<KSetSort<E>> =
+        mkSetSingletonNoSimplify(value)
+
+    open fun <E : KSort> mkSetSingletonNoSimplify(value: KExpr<E>): KSetSingleton<E> =
+        setSingletonCache.createIfContextActive {
+            ensureContextMatch(value)
+            KSetSingleton(this, value)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetSingletonDecl(value: E): KSetSingletonDecl<E> =
+        KSetSingletonDecl(this, value)
+
+    private val setUnionCache = mkAstInterner<KSetUnion<*>>()
+
+    /** Union operation on finite sets. */
+    open fun <E : KSort> mkSetUnion(lhs: KExpr<KSetSort<E>>, rhs: KExpr<KSetSort<E>>): KExpr<KSetSort<E>> =
+        mkSimplified(lhs, rhs, KContext::simplifySetUnion, ::mkSetUnionNoSimplify)
+
+    open fun <E : KSort> mkSetUnionNoSimplify(lhs: KExpr<KSetSort<E>>, rhs: KExpr<KSetSort<E>>): KSetUnion<E> =
+        setUnionCache.createIfContextActive {
+            ensureContextMatch(lhs, rhs)
+            require(lhs.sort == rhs.sort) { "Set element sorts must match" }
+            KSetUnion(this, lhs, rhs)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetUnionDecl(lhs: KSetSort<E>, rhs: KSetSort<E>): KSetUnionDecl<E> =
+        KSetUnionDecl(this, lhs, rhs)
+
+    private val setIntersectCache = mkAstInterner<KSetIntersect<*>>()
+
+    /** Intersect operation on finite sets. */
+    open fun <E : KSort> mkSetIntersect(lhs: KExpr<KSetSort<E>>, rhs: KExpr<KSetSort<E>>): KExpr<KSetSort<E>> =
+        mkSimplified(lhs, rhs, KContext::simplifySetIntersect, ::mkSetIntersectNoSimplify)
+
+    open fun <E : KSort> mkSetIntersectNoSimplify(lhs: KExpr<KSetSort<E>>, rhs: KExpr<KSetSort<E>>): KSetIntersect<E> =
+        setIntersectCache.createIfContextActive {
+            ensureContextMatch(lhs, rhs)
+            require(lhs.sort == rhs.sort) { "Set element sorts must match" }
+            KSetIntersect(this, lhs, rhs)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetIntersectDecl(lhs: KSetSort<E>, rhs: KSetSort<E>): KSetIntersectDecl<E> =
+        KSetIntersectDecl(this, lhs, rhs)
+
+    private val setDifferenceCache = mkAstInterner<KSetDifference<*>>()
+
+    /** Difference operation on finite sets. */
+    open fun <E : KSort> mkSetDifference(lhs: KExpr<KSetSort<E>>, rhs: KExpr<KSetSort<E>>): KExpr<KSetSort<E>> =
+        mkSimplified(lhs, rhs, KContext::simplifySetDifference, ::mkSetDifferenceNoSimplify)
+
+    open fun <E : KSort> mkSetDifferenceNoSimplify(
+        lhs: KExpr<KSetSort<E>>, rhs: KExpr<KSetSort<E>>
+    ): KSetDifference<E> =
+        setDifferenceCache.createIfContextActive {
+            ensureContextMatch(lhs, rhs)
+            require(lhs.sort == rhs.sort) { "Set element sorts must match" }
+            KSetDifference(this, lhs, rhs)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetDifferenceDecl(lhs: KSetSort<E>, rhs: KSetSort<E>): KSetDifferenceDecl<E> =
+        KSetDifferenceDecl(this, lhs, rhs)
+
+    private val setContainsCache = mkAstInterner<KSetContains<*>>()
+
+    /** Contains operation on finite sets. */
+    open fun <E : KSort> mkSetContains(set: KExpr<KSetSort<E>>, value: KExpr<E>): KExpr<KBoolSort> =
+        mkSimplified(set, value, KContext::simplifySetContains, ::mkSetContainsNoSimplify)
+
+    open fun <E : KSort> mkSetContainsNoSimplify(set: KExpr<KSetSort<E>>, value: KExpr<E>): KSetContains<E> =
+        setContainsCache.createIfContextActive {
+            ensureContextMatch(set, value)
+            require(set.sort.elementSort == value.sort) { "Set element sort mismatch" }
+            KSetContains(this, set, value)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetContainsDecl(set: KSetSort<E>, value: E): KSetContainsDecl<E> =
+        KSetContainsDecl(this, set, value)
+
+    private val setSubsetCache = mkAstInterner<KSetSubset<*>>()
+
+    /** Subset operation on finite sets. */
+    open fun <E : KSort> mkSetSubset(lhs: KExpr<KSetSort<E>>, rhs: KExpr<KSetSort<E>>): KExpr<KBoolSort> =
+        mkSimplified(lhs, rhs, KContext::simplifySetSubset, ::mkSetSubsetNoSimplify)
+
+    open fun <E : KSort> mkSetSubsetNoSimplify(lhs: KExpr<KSetSort<E>>, rhs: KExpr<KSetSort<E>>): KSetSubset<E> =
+        setSubsetCache.createIfContextActive {
+            ensureContextMatch(lhs, rhs)
+            require(lhs.sort == rhs.sort) { "Set element sorts must match" }
+            KSetSubset(this, lhs, rhs)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetSubsetDecl(lhs: KSetSort<E>, rhs: KSetSort<E>): KSetSubsetDecl<E> =
+        KSetSubsetDecl(this, lhs, rhs)
+
+    private val setRangeCache = mkAstInterner<KSetRange>()
+
+    /** Integers in the inclusive interval [low, high]; empty if low exceeds high. */
+    open fun mkSetRange(low: KExpr<KIntSort>, high: KExpr<KIntSort>): KExpr<KSetSort<KIntSort>> =
+        mkSimplified(low, high, KContext::simplifySetRange, ::mkSetRangeNoSimplify)
+
+    open fun mkSetRangeNoSimplify(low: KExpr<KIntSort>, high: KExpr<KIntSort>): KSetRange =
+        setRangeCache.createIfContextActive {
+            ensureContextMatch(low, high)
+            require(low.sort == intSort && high.sort == intSort) { "Set range bounds must be integers" }
+            KSetRange(this, low, high)
+        }
+
+    fun mkSetRangeDecl(): KSetRangeDecl = KSetRangeDecl(this)
+
+    private val setUniverseCache = mkAstInterner<KSetUniverse<*>>()
+    private val setComplementCache = mkAstInterner<KSetComplement<*>>()
+    private val setComprehensionCache = mkAstInterner<KSetComprehension<*>>()
+    private val setFoldCache = mkAstInterner<KSetFold<*, *>>()
+
+    /**
+     * A finite universe shared by sets of this sort, following cvc5 semantics.
+     * It does not restrict standalone values of the element sort. Supported by cvc5 only.
+     */
+    fun <E : KSort> mkSetUniverse(sort: KSetSort<E>): KSetUniverse<E> =
+        setUniverseCache.createIfContextActive {
+            ensureContextMatch(sort)
+            KSetUniverse(this, sort)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetUniverseDecl(sort: KSetSort<E>): KSetUniverseDecl<E> = KSetUniverseDecl(this, sort)
+
+    /** Complement relative to the finite universe, not to the entire element domain. */
+    open fun <E : KSort> mkSetComplement(set: KExpr<KSetSort<E>>): KExpr<KSetSort<E>> =
+        mkSimplified(set, KContext::simplifySetComplement, ::mkSetComplementNoSimplify)
+
+    open fun <E : KSort> mkSetComplementNoSimplify(set: KExpr<KSetSort<E>>): KSetComplement<E> =
+        setComplementCache.createIfContextActive {
+            ensureContextMatch(set)
+            KSetComplement(this, set)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetComplementDecl(set: KSetSort<E>): KSetComplementDecl<E> = KSetComplementDecl(this, set)
+
+    /**
+     * Experimental finite set comprehension: { generator(x) | predicate(x) }.
+     * Both arrays must have identical domains. An infinite image cannot denote a finite set.
+     * Supported by cvc5 only.
+     */
+    open fun <E : KSort> mkSetComprehension(
+        predicate: KExpr<out KArraySortBase<KBoolSort>>, generator: KExpr<out KArraySortBase<E>>
+    ): KExpr<KSetSort<E>> = mkSimplified(
+        predicate, generator, KContext::simplifySetComprehension, ::mkSetComprehensionNoSimplify
+    )
+
+    open fun <E : KSort> mkSetComprehensionNoSimplify(
+        predicate: KExpr<out KArraySortBase<KBoolSort>>, generator: KExpr<out KArraySortBase<E>>
+    ): KSetComprehension<E> = setComprehensionCache.createIfContextActive {
+        ensureContextMatch(predicate, generator)
+        require(predicate.sort.domainSorts == generator.sort.domainSorts) { "Comprehension domains must match" }
+        require(predicate.sort.range == boolSort) { "Comprehension predicate must return Bool" }
+        KSetComprehension<E>(this, predicate.uncheckedCast(), generator.uncheckedCast())
+    }.uncheckedCast()
+
+    fun <E : KSort> mkSetComprehensionDecl(
+        predicate: KArraySortBase<KBoolSort>, generator: KArraySortBase<E>
+    ): KSetComprehensionDecl<E> = KSetComprehensionDecl(this, predicate, generator)
+
+    fun <E : KSort> mkSetComprehension(
+        bounds: List<KDecl<*>>, predicate: KExpr<KBoolSort>, generator: KExpr<E>
+    ): KExpr<KSetSort<E>> {
+        require(bounds.isNotEmpty()) { "Comprehension needs at least one bound variable" }
+        return mkSetComprehension(setComprehensionLambda(bounds, predicate), setComprehensionLambda(bounds, generator))
+    }
+
+    private fun <R : KSort> setComprehensionLambda(
+        bounds: List<KDecl<*>>, body: KExpr<R>
+    ): KExpr<KArraySortBase<R>> = when (bounds.size) {
+        KArraySort.DOMAIN_SIZE -> mkArrayLambda(bounds[0], body).uncheckedCast()
+        KArray2Sort.DOMAIN_SIZE -> mkArrayLambda(bounds[0], bounds[1], body).uncheckedCast()
+        KArray3Sort.DOMAIN_SIZE -> mkArrayLambda(bounds[0], bounds[1], bounds[2], body).uncheckedCast()
+        else -> mkArrayNLambda(bounds, body).uncheckedCast()
+    }
+
+    /**
+     * Experimental fold, with an unspecified visitation order. The combining function takes
+     * an element and then the accumulator. Use an order-independent function for a unique result.
+     * Native support is available in cvc5; empty and singleton sets simplify in KSMT.
+     * cvc5 1.3.4 has a known correctness bug when fold is introduced after push.
+     */
+    open fun <E : KSort, R : KSort> mkSetFold(
+        set: KExpr<KSetSort<E>>, initial: KExpr<R>, function: KExpr<KArray2Sort<E, R, R>>
+    ): KExpr<R> = mkSimplified(set, initial, function, KContext::simplifySetFold, ::mkSetFoldNoSimplify)
+
+    open fun <E : KSort, R : KSort> mkSetFoldNoSimplify(
+        set: KExpr<KSetSort<E>>, initial: KExpr<R>, function: KExpr<KArray2Sort<E, R, R>>
+    ): KSetFold<E, R> = setFoldCache.createIfContextActive {
+        ensureContextMatch(set, initial, function)
+        require(function.sort.domain0 == set.sort.elementSort) { "Fold element sort mismatch" }
+        require(function.sort.domain1 == initial.sort && function.sort.range == initial.sort) {
+            "Fold accumulator sorts must match"
+        }
+        KSetFold(this, set, initial, function)
+    }.uncheckedCast()
+
+    fun <E : KSort, R : KSort> mkSetFoldDecl(
+        set: KSetSort<E>, initial: R, function: KArray2Sort<E, R, R>
+    ): KSetFoldDecl<E, R> = KSetFoldDecl(this, set, initial, function)
+
+    fun <E : KSort> universe(elementSort: E): KSetUniverse<E> = mkSetUniverse(mkSetSort(elementSort))
+    fun <E : KSort> KExpr<KSetSort<E>>.complement(): KExpr<KSetSort<E>> = mkSetComplement(this)
+
+    fun <E : KSort, R : KSort> KExpr<KSetSort<E>>.fold(
+        initial: KExpr<R>, body: (KExpr<E>, KExpr<R>) -> KExpr<R>
+    ): KExpr<R> {
+        val element = mkFreshConst("element", sort.elementSort)
+        val accumulator = mkFreshConst("accumulator", initial.sort)
+        return mkSetFold(this, initial, mkArrayLambda(element.decl, accumulator.decl, body(element, accumulator)))
+    }
+
+    private val setChooseCache = mkAstInterner<KSetChoose<*>>()
+
+    /**
+     * Choose an element of a nonempty set. Equal sets have equal choices within a model.
+     * The choice for an empty set is an unspecified value of the element sort.
+     * Solver adapters use a shared choice array and guarded membership constraints.
+     * Detached models preserve observed choices; choices for unobserved sets may remain symbolic.
+     * SymFPU currently rejects choice over FP-containing sorts to preserve distinct choice functions by sort.
+     */
+    open fun <E : KSort> mkSetChoose(set: KExpr<KSetSort<E>>): KExpr<E> =
+        mkSimplified(set, KContext::simplifySetChoose, ::mkSetChooseNoSimplify)
+
+    open fun <E : KSort> mkSetChooseNoSimplify(set: KExpr<KSetSort<E>>): KSetChoose<E> =
+        setChooseCache.createIfContextActive {
+            ensureContextMatch(set)
+            KSetChoose(this, set)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetChooseDecl(set: KSetSort<E>): KSetChooseDecl<E> = KSetChooseDecl(this, set)
+
+    private val setCardCache = mkAstInterner<KSetCard<*>>()
+
+    /**
+     * Cardinality of a finite set. Z3's native cardinality has known correctness bugs and may return
+     * incorrect satisfiability results. Cardinalities simplified by KSMT do not require native support.
+     */
+    open fun <E : KSort> mkSetCard(set: KExpr<KSetSort<E>>): KExpr<KIntSort> =
+        mkSimplified(set, KContext::simplifySetCard, ::mkSetCardNoSimplify)
+
+    open fun <E : KSort> mkSetCardNoSimplify(set: KExpr<KSetSort<E>>): KSetCard<E> =
+        setCardCache.createIfContextActive {
+            ensureContextMatch(set)
+            KSetCard(this, set)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetCardDecl(set: KSetSort<E>): KSetCardDecl<E> =
+        KSetCardDecl(this, set)
+
+    private val setMapCache = mkAstInterner<KSetMap<*, *>>()
+
+    /** Map operation on finite sets. Experimental in the native solvers. */
+    open fun <E : KSort, R : KSort> mkSetMap(
+        set: KExpr<KSetSort<E>>, function: KExpr<KArraySort<E, R>>
+    ): KExpr<KSetSort<R>> =
+        mkSimplified(set, function, KContext::simplifySetMap, ::mkSetMapNoSimplify)
+
+    open fun <E : KSort, R : KSort> mkSetMapNoSimplify(
+        set: KExpr<KSetSort<E>>, function: KExpr<KArraySort<E, R>>
+    ): KSetMap<E, R> =
+        setMapCache.createIfContextActive {
+            ensureContextMatch(set, function)
+            require(set.sort.elementSort == function.sort.domain) { "Set function domain mismatch" }
+            KSetMap(this, set, function)
+        }.uncheckedCast()
+
+    fun <E : KSort, R : KSort> mkSetMapDecl(set: KSetSort<E>, function: KArraySort<E, R>): KSetMapDecl<E, R> =
+        KSetMapDecl(this, set, function)
+
+    private val setFilterCache = mkAstInterner<KSetFilter<*>>()
+
+    /** Filter operation on finite sets. Experimental in the native solvers. */
+    open fun <E : KSort> mkSetFilter(
+        set: KExpr<KSetSort<E>>, predicate: KExpr<KArraySort<E, KBoolSort>>
+    ): KExpr<KSetSort<E>> =
+        mkSimplified(set, predicate, KContext::simplifySetFilter, ::mkSetFilterNoSimplify)
+
+    open fun <E : KSort> mkSetFilterNoSimplify(
+        set: KExpr<KSetSort<E>>, predicate: KExpr<KArraySort<E, KBoolSort>>
+    ): KSetFilter<E> =
+        setFilterCache.createIfContextActive {
+            ensureContextMatch(set, predicate)
+            require(set.sort.elementSort == predicate.sort.domain) { "Set function domain mismatch" }
+            KSetFilter(this, set, predicate)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetFilterDecl(set: KSetSort<E>, predicate: KArraySort<E, KBoolSort>): KSetFilterDecl<E> =
+        KSetFilterDecl(this, set, predicate)
+
+    private val setAllCache = mkAstInterner<KSetAll<*>>()
+
+    /** All operation on finite sets. Experimental in the native solvers. */
+    open fun <E : KSort> mkSetAll(
+        set: KExpr<KSetSort<E>>, predicate: KExpr<KArraySort<E, KBoolSort>>
+    ): KExpr<KBoolSort> =
+        mkSimplified(set, predicate, KContext::simplifySetAll, ::mkSetAllNoSimplify)
+
+    open fun <E : KSort> mkSetAllNoSimplify(
+        set: KExpr<KSetSort<E>>, predicate: KExpr<KArraySort<E, KBoolSort>>
+    ): KSetAll<E> =
+        setAllCache.createIfContextActive {
+            ensureContextMatch(set, predicate)
+            require(set.sort.elementSort == predicate.sort.domain) { "Set function domain mismatch" }
+            KSetAll(this, set, predicate)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetAllDecl(set: KSetSort<E>, predicate: KArraySort<E, KBoolSort>): KSetAllDecl<E> =
+        KSetAllDecl(this, set, predicate)
+
+    private val setSomeCache = mkAstInterner<KSetSome<*>>()
+
+    /** Some operation on finite sets. Experimental in the native solvers. */
+    open fun <E : KSort> mkSetSome(
+        set: KExpr<KSetSort<E>>, predicate: KExpr<KArraySort<E, KBoolSort>>
+    ): KExpr<KBoolSort> =
+        mkSimplified(set, predicate, KContext::simplifySetSome, ::mkSetSomeNoSimplify)
+
+    open fun <E : KSort> mkSetSomeNoSimplify(
+        set: KExpr<KSetSort<E>>, predicate: KExpr<KArraySort<E, KBoolSort>>
+    ): KSetSome<E> =
+        setSomeCache.createIfContextActive {
+            ensureContextMatch(set, predicate)
+            require(set.sort.elementSort == predicate.sort.domain) { "Set function domain mismatch" }
+            KSetSome(this, set, predicate)
+        }.uncheckedCast()
+
+    fun <E : KSort> mkSetSomeDecl(set: KSetSort<E>, predicate: KArraySort<E, KBoolSort>): KSetSomeDecl<E> =
+        KSetSomeDecl(this, set, predicate)
+
+    fun <E : KSort> empty(elementSort: E): KSetEmpty<E> = mkSetEmpty(mkSetSort(elementSort))
+    fun <E : KSort> singleton(value: KExpr<E>): KExpr<KSetSort<E>> = mkSetSingleton(value)
+
+    fun <E : KSort> mkSetOf(elementSort: E, vararg values: KExpr<E>): KExpr<KSetSort<E>> =
+        values.fold<KExpr<E>, KExpr<KSetSort<E>>>(empty(elementSort)) { set, value ->
+            mkSetUnion(set, mkSetSingleton(value))
+        }
+
+    fun <E : KSort> mkSetOf(vararg values: KExpr<E>): KExpr<KSetSort<E>> {
+        require(values.isNotEmpty()) { "An empty set requires an explicit element sort" }
+        return mkSetOf(values.first().sort, *values)
+    }
+
+    infix fun <E : KSort> KExpr<KSetSort<E>>.union(other: KExpr<KSetSort<E>>) = mkSetUnion(this, other)
+    infix fun <E : KSort> KExpr<KSetSort<E>>.intersect(other: KExpr<KSetSort<E>>) = mkSetIntersect(this, other)
+    infix fun <E : KSort> KExpr<KSetSort<E>>.difference(other: KExpr<KSetSort<E>>) = mkSetDifference(this, other)
+    infix fun <E : KSort> KExpr<KSetSort<E>>.subset(other: KExpr<KSetSort<E>>) = mkSetSubset(this, other)
+
+    infix fun <E : KSort> KExpr<KSetSort<E>>.has(value: KExpr<E>) = mkSetContains(this, value)
+    infix fun <E : KSort> KExpr<E>.isIn(set: KExpr<KSetSort<E>>) = mkSetContains(set, this)
+    fun <E : KSort> KExpr<KSetSort<E>>.card() = mkSetCard(this)
+    fun <E : KSort> KExpr<KSetSort<E>>.choose() = mkSetChoose(this)
+    fun <E : KSort> KExpr<KSetSort<E>>.isEmpty() = mkSetIsEmpty(this)
+    fun <E : KSort> KExpr<KSetSort<E>>.isSingleton() = mkSetIsSingleton(this)
+
+    fun <E : KSort> KExpr<KSetSort<E>>.inserting(vararg values: KExpr<E>): KExpr<KSetSort<E>> =
+        values.fold(this) { set, value -> mkSetInserting(set, value) }
+    fun <E : KSort> KExpr<KSetSort<E>>.without(value: KExpr<E>) =
+        mkSetDifference(this, mkSetSingleton(value))
+
+    @JvmName("plusSets")
+    operator fun <E : KSort> KExpr<KSetSort<E>>.plus(other: KExpr<KSetSort<E>>) = union(other)
+    @JvmName("plusSetElement")
+    operator fun <E : KSort> KExpr<KSetSort<E>>.plus(value: KExpr<E>) = inserting(value)
+    @JvmName("minusSets")
+    operator fun <E : KSort> KExpr<KSetSort<E>>.minus(other: KExpr<KSetSort<E>>) = difference(other)
+    @JvmName("minusSetElement")
+    operator fun <E : KSort> KExpr<KSetSort<E>>.minus(value: KExpr<E>) = without(value)
+
+    /** Image of a set. Native higher-order set reasoning is experimental. */
+    fun <E : KSort, R : KSort> KExpr<KSetSort<E>>.map(body: (KExpr<E>) -> KExpr<R>): KExpr<KSetSort<R>> {
+        val element = mkFreshConst("set.element", sort.elementSort)
+        return mkSetMap(this, mkArrayLambda(element.decl, body(element)))
+    }
+    fun <E : KSort> KExpr<KSetSort<E>>.filter(body: (KExpr<E>) -> KExpr<KBoolSort>): KExpr<KSetSort<E>> {
+        val element = mkFreshConst("set.element", sort.elementSort)
+        return mkSetFilter(this, mkArrayLambda(element.decl, body(element)))
+    }
+    fun <E : KSort> KExpr<KSetSort<E>>.all(body: (KExpr<E>) -> KExpr<KBoolSort>): KExpr<KBoolSort> {
+        val element = mkFreshConst("set.element", sort.elementSort)
+        return mkSetAll(this, mkArrayLambda(element.decl, body(element)))
+    }
+    fun <E : KSort> KExpr<KSetSort<E>>.some(body: (KExpr<E>) -> KExpr<KBoolSort>): KExpr<KBoolSort> {
+        val element = mkFreshConst("set.element", sort.elementSort)
+        return mkSetSome(this, mkArrayLambda(element.decl, body(element)))
+    }
+
+    private val setSortCache = mkCache<KSetSort<*>, KSetSort<*>>(operationMode)
+
+    private val setEmptyCache = mkAstInterner<KSetEmpty<*>>()
+
+    /** Create the empty set of [sort]. */
+    fun <E : KSort> mkSetEmpty(sort: KSetSort<E>): KSetEmpty<E> = setEmptyCache.createIfContextActive {
+        ensureContextMatch(sort)
+        KSetEmpty(this, sort)
+    }.uncheckedCast()
+
+    fun <E : KSort> mkSetEmptyDecl(sort: KSetSort<E>): KSetEmptyDecl<E> = KSetEmptyDecl(this, sort)
+
+    /** Create a finite set sort with elements of [elementSort]. */
+    fun <E : KSort> mkSetSort(elementSort: E): KSetSort<E> = ensureContextActive {
+        ensureContextMatch(elementSort)
+        val sort = KSetSort(this, elementSort)
+        (setSortCache.putIfAbsent(sort, sort) ?: sort).uncheckedCast()
+    }
 
     private val arraySortCache = mkCache<KArraySort<*, *>, KArraySort<*, *>>(operationMode)
     private val array2SortCache = mkCache<KArray2Sort<*, *, *>, KArray2Sort<*, *, *>>(operationMode)

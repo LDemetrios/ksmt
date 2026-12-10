@@ -5,6 +5,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import io.ksmt.solver.yices.KYicesSolver
+import io.ksmt.test.BenchmarkSource
 import java.nio.file.Path
 
 class YicesBenchmarksBasedTest : BenchmarksBasedTest() {
@@ -31,7 +32,10 @@ class YicesBenchmarksBasedTest : BenchmarksBasedTest() {
 
     companion object {
         @JvmStatic
-        fun yicesTestData() = testData { skipUnsupportedTheories(it) && skipBadTestCases(it) }
+        fun yicesTestData() = testDataWithSource { name, source ->
+            // SMT-LIB filenames encode the logic; cvc5 regression filenames do not.
+            source == BenchmarkSource.CVC5 || (skipUnsupportedTheories(name) && skipBadTestCases(name))
+        }
 
         private fun skipUnsupportedTheories(name: String): Boolean =
             "QF" in name && "FP" !in name && "N" !in name

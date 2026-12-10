@@ -13,6 +13,7 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 
 
@@ -20,6 +21,11 @@ open class KCvc5SortInternalizer(
     private val cvc5Ctx: KCvc5Context
 ) : KSortVisitor<Sort> {
     private val tm: KCvc5TermManager = cvc5Ctx.termManager
+
+    override fun <E : KSort> visit(sort: KSetSort<E>): Sort = cvc5Ctx.internalizeSort(sort) {
+        val elementSort = sort.elementSort.internalizeCvc5Sort()
+        tm.builder { mkSetSort(elementSort) }
+    }
 
     override fun visit(sort: KBoolSort): Sort = cvc5Ctx.internalizeSort(sort) {
         tm.builder { booleanSort }

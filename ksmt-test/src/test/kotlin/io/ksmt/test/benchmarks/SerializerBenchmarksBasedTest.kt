@@ -26,23 +26,24 @@ class SerializerBenchmarksBasedTest : BenchmarksBasedTest() {
         name: String,
         samplePath: Path
     ) = handleIgnoredTests("testSerializer[$name]") {
+        ignoreNoTestDataStub(name)
         val ctx1 = KContext()
         val ctx2 = KContext()
         testWorkers.withWorker(ctx1) { worker ->
-            val assertions = worker.parseFile(samplePath)
-            val convertedAssertions = worker.convertAssertions(assertions)
+            worker.skipBadTestCases {
+                val assertions = worker.parseBenchmark(name, samplePath)
+                val convertedAssertions = worker.convertAssertions(assertions)
 
-            convertedAssertions.forEachIndexed { _, it ->
-                SortChecker(ctx1).apply(it)
+                convertedAssertions.forEachIndexed { _, it ->
+                    SortChecker(ctx1).apply(it)
+                }
+
+                val (serialized, deserialized, repeated) = serializeAndDeserialize(ctx1, ctx2, convertedAssertions)
+
+                assertEquals(convertedAssertions, deserialized)
+                serialized.forEach { SortChecker(ctx2).apply(it) }
+                assertEquals(serialized, repeated)
             }
-
-            val (serialized, deserialized) = serializeAndDeserialize(ctx1, ctx2, convertedAssertions)
-
-            assertEquals(convertedAssertions, deserialized)
-
-            val (restored, _) = serializeAndDeserialize(ctx2, ctx1, serialized)
-
-            assertEquals(convertedAssertions, restored)
         }
     }
 
@@ -50,7 +51,7 @@ class SerializerBenchmarksBasedTest : BenchmarksBasedTest() {
         sourceCtx: KContext,
         targetCtx: KContext,
         expressions: List<KExpr<*>>,
-    ): Pair<List<KExpr<*>>, List<KExpr<*>>> {
+    ): Triple<List<KExpr<*>>, List<KExpr<*>>, List<KExpr<*>>> {
         val srcSerializationCtx = AstSerializationCtx().apply { initCtx(sourceCtx) }
         val srcMarshaller = AstSerializationCtx.marshaller(srcSerializationCtx)
 
@@ -59,7 +60,10 @@ class SerializerBenchmarksBasedTest : BenchmarksBasedTest() {
 
         val serialized = serializeAndDeserialize(expressions, srcMarshaller, targetMarshaller)
         val deserialized = serializeAndDeserialize(serialized, targetMarshaller, srcMarshaller)
-        return serialized to deserialized
+        // Keep one session in each direction. New sessions intentionally freshen declarations
+        // and cannot be compared to the original expressions by declaration identity.
+        val repeated = serializeAndDeserialize(deserialized, srcMarshaller, targetMarshaller)
+        return Triple(serialized, deserialized, repeated)
     }
 
 

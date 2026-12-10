@@ -37,6 +37,10 @@ class KYicesSolverConfigurationImpl(private val config: Config) : KYicesSolverCo
     override fun optimizeForTheories(theories: Set<KTheory>?, quantifiersAllowed: Boolean) {
         if (theories.isNullOrEmpty()) return
 
+        if (KTheory.FS in theories) {
+            throw KSolverUnsupportedFeatureException("Unsupported theory ${KTheory.FS}")
+        }
+
         if (FP in theories) {
             throw KSolverUnsupportedFeatureException("Unsupported theory $FP")
         }

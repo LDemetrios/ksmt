@@ -1,5 +1,8 @@
 package io.ksmt.solver.z3
 
+import io.ksmt.sort.KSetSort
+import io.ksmt.sort.KIntSort
+import io.ksmt.sort.KBoolSort
 import com.microsoft.z3.Native
 import com.microsoft.z3.enumerations.Z3_ast_kind
 import com.microsoft.z3.enumerations.Z3_decl_kind
@@ -112,6 +115,10 @@ open class KZ3ExprConverter(
     }
 
     open fun convertNativeSort(sort: Long): KSort = with(ctx) {
+        // Z3 reports FiniteSet as Z3_UNKNOWN_SORT; its sort-kind enum has no FiniteSet entry.
+        if (Native.isFiniteSetSort(nCtx, sort)) {
+            return mkSetSort(Native.getFiniteSetSortBasis(nCtx, sort).convertSort<KSort>())
+        }
         when (Z3_sort_kind.fromInt(Native.getSortKind(nCtx, sort))) {
             Z3_sort_kind.Z3_BOOL_SORT -> boolSort
             Z3_sort_kind.Z3_INT_SORT -> intSort
@@ -187,6 +194,46 @@ open class KZ3ExprConverter(
     open fun convertApp(expr: Long): ExprConversionResult = with(ctx) {
         val decl = Native.getAppDecl(nCtx, expr)
         when (val declKind = Z3_decl_kind.fromInt(Native.getDeclKind(nCtx, decl))) {
+            Z3_decl_kind.Z3_OP_FINITE_SET_RANGE -> expr.convert { low: KExpr<KIntSort>, high: KExpr<KIntSort> ->
+                mkSetRange(low, high)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_SINGLETON -> expr.convert { value: KExpr<KSort> ->
+                mkSetSingleton(value)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_UNION -> expr.convert {
+                lhs: KExpr<KSetSort<KSort>>, rhs: KExpr<KSetSort<KSort>> ->
+                mkSetUnion(lhs, rhs)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_INTERSECT -> expr.convert {
+                lhs: KExpr<KSetSort<KSort>>, rhs: KExpr<KSetSort<KSort>> ->
+                mkSetIntersect(lhs, rhs)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_DIFFERENCE -> expr.convert {
+                lhs: KExpr<KSetSort<KSort>>, rhs: KExpr<KSetSort<KSort>> ->
+                mkSetDifference(lhs, rhs)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_IN -> expr.convert {
+                value: KExpr<KSort>, set: KExpr<KSetSort<KSort>> ->
+                mkSetContains(set, value)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_SUBSET -> expr.convert {
+                lhs: KExpr<KSetSort<KSort>>, rhs: KExpr<KSetSort<KSort>> ->
+                mkSetSubset(lhs, rhs)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_SIZE -> expr.convert { set: KExpr<KSetSort<KSort>> ->
+                mkSetCard(set)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_MAP -> expr.convert {
+                function: KExpr<KArraySort<KSort, KSort>>, set: KExpr<KSetSort<KSort>> ->
+                mkSetMap(set, function)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_FILTER -> expr.convert {
+                function: KExpr<KArraySort<KSort, KBoolSort>>, set: KExpr<KSetSort<KSort>> ->
+                mkSetFilter(set, function)
+            }
+            Z3_decl_kind.Z3_OP_FINITE_SET_EMPTY -> convert {
+                mkSetEmpty(Native.getSort(nCtx, expr).convertSort<KSetSort<KSort>>())
+            }
             Z3_decl_kind.Z3_OP_TRUE -> convert { trueExpr }
             Z3_decl_kind.Z3_OP_FALSE -> convert { falseExpr }
             Z3_decl_kind.Z3_OP_UNINTERPRETED -> expr.convertList { args: List<KExpr<KSort>> ->

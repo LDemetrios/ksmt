@@ -1,5 +1,26 @@
 package io.ksmt.solver.bitwuzla
 
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.expr.KSetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.expr.KSetSome
+
 import io.ksmt.decl.KConstDecl
 import io.ksmt.decl.KDecl
 import io.ksmt.decl.KDeclVisitor
@@ -185,12 +206,78 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
+import io.ksmt.expr.KSetEmpty
 import io.ksmt.sort.KUninterpretedSort
 import org.ksmt.solver.bitwuzla.bindings.BitwuzlaTermArray
 import java.math.BigInteger
 
 @Suppress("LargeClass")
 open class KBitwuzlaExprInternalizer(val bitwuzlaCtx: KBitwuzlaContext) : KExprLongInternalizerBase() {
+
+    override fun <E : KSort> transform(expr: KSetInserting<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetIsEmpty<E>): KExpr<KBoolSort> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetIsSingleton<E>): KExpr<KBoolSort> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetSingleton<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetUnion<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetIntersect<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetDifference<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetContains<E>): KExpr<KBoolSort> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetSubset<E>): KExpr<KBoolSort> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetCard<E>): KExpr<KIntSort> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun transform(expr: KSetRange): KExpr<KSetSort<KIntSort>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetComprehension<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetFold<E, R>): KExpr<R> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetChoose<E>): KExpr<E> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetMap<E, R>): KExpr<KSetSort<R>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetFilter<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetAll<E>): KExpr<KBoolSort> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetSome<E>): KExpr<KBoolSort> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
+    override fun <E : KSort> transform(expr: KSetEmpty<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Bitwuzla does not support sets")
+
 
     @JvmField
     val bitwuzla: Bitwuzla = bitwuzlaCtx.bitwuzla
@@ -1479,6 +1566,10 @@ open class KBitwuzlaExprInternalizer(val bitwuzlaCtx: KBitwuzlaContext) : KExprL
     }
 
     open class SortInternalizer(private val bitwuzlaCtx: KBitwuzlaContext) : KSortVisitor<Unit> {
+        override fun <E : KSort> visit(sort: KSetSort<E>) {
+            throw KSolverUnsupportedFeatureException("Bitwuzla does not support set sorts: $sort")
+        }
+
         private var internalizedSort: BitwuzlaSort = NOT_INTERNALIZED
 
         override fun visit(sort: KBoolSort) {
@@ -1686,6 +1777,8 @@ open class KBitwuzlaExprInternalizer(val bitwuzlaCtx: KBitwuzlaContext) : KExprL
     }
 
     private val uninterpretedSortsDetector = object : KSortVisitor<Boolean> {
+        override fun <E : KSort> visit(sort: KSetSort<E>): Boolean = sort.elementSort.accept(this)
+
         override fun visit(sort: KUninterpretedSort): Boolean = true
 
         override fun <D : KSort, R : KSort> visit(sort: KArraySort<D, R>): Boolean =

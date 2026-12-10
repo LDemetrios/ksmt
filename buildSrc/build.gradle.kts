@@ -17,6 +17,10 @@ dependencies {
     implementation("org.jetbrains.dokka:dokka-gradle-plugin:${versions["kotlin"]}")
     implementation("io.gitlab.arturbosch.detekt:detekt-gradle-plugin:${versions["detekt"]}")
     implementation("de.undercouch.download:de.undercouch.download.gradle.plugin:5.1.0")
+    implementation("org.apache.commons:commons-compress:1.28.0")
+    implementation("com.github.luben:zstd-jni:1.5.7-29")
+
+    testImplementation("junit:junit:4.13.2")
 }
 
 tasks.withType<JavaCompile> {

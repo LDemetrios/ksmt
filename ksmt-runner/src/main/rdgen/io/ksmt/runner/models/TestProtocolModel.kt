@@ -36,8 +36,19 @@ object TestProtocolModel : Ext(TestProtocolRoot) {
         field("status", statusType)
     }
 
+    private val testCreateSolverParams = structdef {
+        field("timeout", PredefinedType.int)
+        field("forEquality", PredefinedType.bool)
+    }
+
     private val testConversionResult = structdef {
         field("expressions", immutableList(kastType))
+    }
+
+    private val testParseBenchmarkParams = structdef {
+        field("script", PredefinedType.string)
+        field("source", PredefinedType.string)
+        field("commandLine", PredefinedType.string)
     }
 
     private val testInternalizeAndConvertParams = structdef {
@@ -57,6 +68,10 @@ object TestProtocolModel : Ext(TestProtocolRoot) {
             async
             documentation = "Parse smt-lib2 file"
         }
+        call("parseBenchmark", testParseBenchmarkParams, immutableList(PredefinedType.long)).apply {
+            async
+            documentation = "Parse a benchmark query with its native source parser"
+        }
         call("convertAssertions", immutableList(PredefinedType.long), testConversionResult).apply {
             async
             documentation = "Convert native solver expression into KSMT"
@@ -73,7 +88,7 @@ object TestProtocolModel : Ext(TestProtocolRoot) {
             async
             documentation = "Internalize and convert expressions using cvc5 converter/internalizer"
         }
-        call("createSolver", PredefinedType.int, PredefinedType.int).apply {
+        call("createSolver", testCreateSolverParams, PredefinedType.int).apply {
             async
             documentation = "Create solver"
         }

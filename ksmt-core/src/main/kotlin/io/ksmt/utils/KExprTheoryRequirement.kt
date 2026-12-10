@@ -31,6 +31,7 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 
 class KExprTheoryRequirement(ctx: KContext) : KNonRecursiveTransformer(ctx) {
@@ -79,6 +80,11 @@ class KExprTheoryRequirement(ctx: KContext) : KNonRecursiveTransformer(ctx) {
     }
 
     private inner class Sort2TheoryRequirement : KSortVisitor<Unit> {
+        override fun <E : KSort> visit(sort: KSetSort<E>) {
+            usedTheories += KTheory.FS
+            sort.elementSort.accept(this)
+        }
+
         override fun visit(sort: KBoolSort) {
         }
 

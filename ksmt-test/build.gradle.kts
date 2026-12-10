@@ -38,6 +38,16 @@ val usePreparedBenchmarks = project.booleanProperty("usePreparedBenchmarks") ?: 
 // skip big benchmarks to achieve faster tests build and run time
 val skipBigBenchmarks = project.booleanProperty("skipBigBenchmarks") ?: true
 
+val benchmarkSources = (project.stringProperty("benchmarkSources") ?: "smtlib,cvc5")
+    .split(',').map { it.trim() }.toSet()
+require(benchmarkSources.isNotEmpty() && benchmarkSources.all { it in setOf("smtlib", "cvc5") }) {
+    "benchmarkSources must contain smtlib and/or cvc5"
+}
+val cvc5BenchmarkTestData = mkCvc5BenchmarkTestData("1.3.4")
+val cvc5OracleLibrary = prepareCvc5OracleLibrary()
+val useOfficialCvc5Oracle = System.getProperty("os.name").startsWith("Linux", ignoreCase = true) &&
+    System.getProperty("os.arch") in setOf("amd64", "x86_64")
+
 val smtLibBenchmarks = listOfNotNull(
     "QF_ALIA", // 12M
     "QF_AUFLIA", // 1.5M
@@ -92,10 +102,15 @@ val smtLibBenchmarkTestDataPrepared = usePreparedSmtLibBenchmarkTestData(unpacke
 
 val prepareTestData by tasks.registering {
     tasks.withType<ProcessResources>().forEach { it.enabled = false }
-    if (usePreparedBenchmarks) {
-        dependsOn.add(smtLibBenchmarkTestDataPrepared)
-    } else {
-        dependsOn.addAll(smtLibBenchmarkTestDataDownload)
+    if ("smtlib" in benchmarkSources) {
+        if (usePreparedBenchmarks) {
+            dependsOn.add(smtLibBenchmarkTestDataPrepared)
+        } else {
+            dependsOn.addAll(smtLibBenchmarkTestDataDownload)
+        }
+    }
+    if ("cvc5" in benchmarkSources) {
+        dependsOn.add(cvc5BenchmarkTestData)
     }
 }
 
@@ -107,10 +122,21 @@ val downloadPreparedBenchmarksTestData = downloadPreparedSmtLibBenchmarkTestData
 )
 
 tasks.withType<Test> {
+    if (useOfficialCvc5Oracle) {
+        dependsOn(cvc5OracleLibrary.task)
+        environment("KSMT_CVC5_ORACLE_LIBRARY", cvc5OracleLibrary.library.absolutePath)
+    }
     if (runBenchmarksBasedTests) {
+        maxHeapSize = project.stringProperty("benchmarkTestMaxHeapSize") ?: "4g"
+        systemProperty("ksmt.worker.maxHeapSize", project.stringProperty("benchmarkWorkerMaxHeapSize") ?: "1g")
+        environment(
+            "benchmarkWorkerPoolSize",
+            (project.intProperty("benchmarkWorkerPoolSize") ?: 2).also { require(it > 0) }
+        )
         dependsOn.add(prepareTestData)
         environment("benchmarkChunkMaxSize", benchmarkChunkMaxSize)
         environment("benchmarkChunk", benchmarkChunk)
+        environment("benchmarkSources", benchmarkSources.joinToString(","))
     } else {
         exclude("io/ksmt/test/benchmarks/**")
 

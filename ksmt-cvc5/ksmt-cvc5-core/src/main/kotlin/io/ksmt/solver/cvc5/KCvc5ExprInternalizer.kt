@@ -1,5 +1,28 @@
 package io.ksmt.solver.cvc5
 
+import io.ksmt.expr.KSetEmpty
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.expr.KSetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.expr.KSetSome
+import io.ksmt.sort.KSetSort
+import io.ksmt.sort.KIntSort
 import io.github.cvc5.Kind
 import io.github.cvc5.RoundingMode
 import io.github.cvc5.Solver
@@ -1151,6 +1174,166 @@ class KCvc5ExprInternalizer(
      * Since all Int values are known to be distinct, this
      * assertion forces that all values of T are also distinct.
      * */
+    override fun <E : KSort> transform(expr: KSetInserting<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(set, value) { set: Term, value: Term ->
+            tm.mkTerm(Kind.SET_INSERT, value, set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIsEmpty<E>): KExpr<KBoolSort> = with(expr) {
+        transform(set) { set: Term ->
+            tm.mkTerm(Kind.SET_IS_EMPTY, set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIsSingleton<E>): KExpr<KBoolSort> = with(expr) {
+        transform(set) { set: Term ->
+            tm.mkTerm(Kind.SET_IS_SINGLETON, set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSingleton<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(value) { value: Term ->
+            tm.mkTerm(Kind.SET_SINGLETON, value)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetUnion<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(lhs, rhs) { lhs: Term, rhs: Term ->
+            tm.mkTerm(Kind.SET_UNION, lhs, rhs)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIntersect<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(lhs, rhs) { lhs: Term, rhs: Term ->
+            tm.mkTerm(Kind.SET_INTER, lhs, rhs)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetDifference<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(lhs, rhs) { lhs: Term, rhs: Term ->
+            tm.mkTerm(Kind.SET_MINUS, lhs, rhs)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetContains<E>): KExpr<KBoolSort> = with(expr) {
+        transform(set, value) { set: Term, value: Term ->
+            tm.mkTerm(Kind.SET_MEMBER, value, set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSubset<E>): KExpr<KBoolSort> = with(expr) {
+        transform(lhs, rhs) { lhs: Term, rhs: Term ->
+            tm.mkTerm(Kind.SET_SUBSET, lhs, rhs)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetCard<E>): KExpr<KIntSort> = with(expr) {
+        transform(set) { set: Term ->
+            tm.mkTerm(Kind.SET_CARD, set)
+        }
+    }
+
+    private val setRangeElement by lazy { cvc5Ctx.ctx.mkFreshConst("set.range.element", cvc5Ctx.ctx.intSort) }
+
+    override fun transform(expr: KSetRange): KExpr<KSetSort<KIntSort>> = with(expr) {
+        val element = setRangeElement
+        val comprehension = with(cvc5Ctx.ctx) {
+            mkSetComprehension(listOf(element.decl), mkAnd(element ge low, element le high), element)
+        }
+        transform(comprehension) { result: Term -> result }
+    }
+
+    override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform {
+            cvc5Ctx.addDeclaration(decl)
+            val nativeSort = sort.internalizeSort()
+            tm.builder { mkUniverseSet(nativeSort) }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> = with(expr) {
+        val universe = cvc5Ctx.ctx.mkSetUniverse(sort)
+        transform(set, universe) { set: Term, _: Term -> tm.mkTerm(Kind.SET_COMPLEMENT, set) }
+    }
+
+    override fun <E : KSort> transform(expr: KSetComprehension<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(predicate, generator) { predicate: Term, generator: Term ->
+            val variables = expr.predicate.sort.domainSorts.map { domain ->
+                val nativeSort = domain.internalizeSort()
+                tm.builder { mkVar(nativeSort) }
+            }
+            tm.mkTerm(
+                Kind.SET_COMPREHENSION,
+                tm.mkTerm(Kind.VARIABLE_LIST, variables.toTypedArray()),
+                mkArraySelectTerm(predicate, variables),
+                mkArraySelectTerm(generator, variables)
+            )
+        }
+    }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetFold<E, R>): KExpr<R> = with(expr) {
+        transform(set, initial, function) { set: Term, initial: Term, function: Term ->
+            val nativeFunction = if (tm.termSort(function).isArray) {
+                val variables = expr.function.sort.domainSorts.mapIndexed { index, domain ->
+                    val nativeSort = domain.internalizeSort()
+                    tm.builder { mkVar(nativeSort, "set.fold.arg$index") }
+                }
+                tm.mkLambda(variables.toTypedArray(), mkArraySelectTerm(function, variables))
+            } else {
+                function
+            }
+            tm.mkTerm(Kind.SET_FOLD, nativeFunction, initial, set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetChoose<E>): KExpr<E> = with(expr) {
+        cvc5Ctx.setChoiceEncoding.choiceTracker.enable()
+        val array = cvc5Ctx.setChoiceEncoding.choiceArray(set.sort)
+        transform(cvc5Ctx.ctx.mkArraySelect(array, set)) { result: Term -> result }
+    }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetMap<E, R>): KExpr<KSetSort<R>> = with(expr) {
+        transform(set, function) { set: Term, function: Term ->
+            tm.mkTerm(Kind.SET_MAP, setFunction(function), set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetFilter<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(set, predicate) { set: Term, predicate: Term ->
+            tm.mkTerm(Kind.SET_FILTER, setFunction(predicate), set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetAll<E>): KExpr<KBoolSort> = with(expr) {
+        transform(set, predicate) { set: Term, predicate: Term ->
+            tm.mkTerm(Kind.SET_ALL, setFunction(predicate), set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSome<E>): KExpr<KBoolSort> = with(expr) {
+        transform(set, predicate) { set: Term, predicate: Term ->
+            tm.mkTerm(Kind.SET_SOME, setFunction(predicate), set)
+        }
+    }
+
+    /** cvc5 set operators take functions; KSMT also allows characteristic arrays. */
+    private fun setFunction(function: Term): Term {
+        val sort = tm.termSort(function)
+        if (!sort.isArray) return function
+        val domain = tm.sortOp(sort) { arrayIndexSort }
+        val variable = tm.builder { mkVar(domain) }
+        val body = tm.mkTerm(Kind.SELECT, function, variable)
+        return tm.mkLambda(arrayOf(variable), body)
+    }
+
+    override fun <E : KSort> transform(expr: KSetEmpty<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform {
+            val nativeSort = sort.internalizeSort()
+            tm.builder { mkEmptySet(nativeSort) }
+        }
+    }
+
     override fun transform(expr: KUninterpretedSortValue): KExpr<KUninterpretedSort> = with(expr) {
         transform(mkUniqueValueDescriptor(expr.valueIdx)) { descriptorExpr: Term ->
             val exprSort = sort.internalizeSort()

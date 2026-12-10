@@ -9,6 +9,7 @@ import io.ksmt.decl.KDecl
 import io.ksmt.expr.KExpr
 import io.ksmt.expr.KUninterpretedSortValue
 import io.ksmt.solver.util.KExprLongInternalizerBase.Companion.NOT_INTERNALIZED
+import io.ksmt.solver.util.KSetChoiceEncoding
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KUninterpretedSort
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap
@@ -44,6 +45,7 @@ class KZ3Context(
     private val converterNativeObjects = LongOpenHashSet()
 
     val uninterpretedValuesTracker = ExpressionUninterpretedValuesTracker(ksmtCtx, this)
+    val setChoiceEncoding = KSetChoiceEncoding(ksmtCtx)
 
     @JvmField
     val nCtx: Long = ctx.nCtx()
@@ -188,10 +190,12 @@ class KZ3Context(
 
     fun pushAssertionLevel() {
         uninterpretedValuesTracker.pushAssertionLevel()
+        setChoiceEncoding.push()
     }
 
     fun popAssertionLevel() {
         uninterpretedValuesTracker.popAssertionLevel()
+        setChoiceEncoding.pop()
     }
 
     fun assertPendingAxioms(solver: Solver) {
@@ -273,6 +277,7 @@ class KZ3Context(
     }
 
     fun releaseNativeMemory() {
+        setChoiceEncoding.clear()
         uninterpretedSortValueInterpreter.clear()
 
         uninterpretedSortValueDecls.keys.decRefAll()

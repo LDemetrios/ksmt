@@ -6,7 +6,7 @@ on:
       - main
 
   pull_request:
-    types: [ opened, edited ]
+    types: [ opened, edited, synchronize ]
     branches:
       - main
 
@@ -44,3 +44,39 @@ jobs:
         with:
           name: ksmt-tests-report-${{ matrix.os }}
           path: ./**/build/reports/tests/test/
+
+  cvc5_regressions:
+    name: Run cvc5 set regressions
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ ubuntu-22.04, windows-latest, macos-latest ]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: 17
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Setup gradle
+        uses: gradle/actions/setup-gradle@v3
+
+      - name: Run the upstream cvc5 corpus through KSMT
+        run: >
+          ./gradlew :ksmt-test:test --no-daemon
+          -PrunBenchmarksBasedTests=true -PbenchmarkSources=cvc5
+          --tests io.ksmt.test.benchmarks.Cvc5BenchmarksBasedTest
+          --tests io.ksmt.test.benchmarks.SerializerBenchmarksBasedTest
+
+      - name: Upload cvc5 regression reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ksmt-cvc5-regressions-${{ matrix.os }}
+          path: ksmt-test/build/reports/tests/test/

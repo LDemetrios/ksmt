@@ -1,5 +1,28 @@
 package io.ksmt.expr.transformer
 
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.expr.KSetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.expr.KSetSome
+
+import io.ksmt.expr.KSetEmpty
+import io.ksmt.sort.KSetSort
 import io.ksmt.expr.KAddArithExpr
 import io.ksmt.expr.KAndBinaryExpr
 import io.ksmt.expr.KAndExpr
@@ -175,6 +198,67 @@ import io.ksmt.sort.KUninterpretedSort
 
 
 interface KVisitor<V> : KTransformer {
+
+    fun <E : KSort> visit(expr: KSetInserting<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetInserting<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetIsEmpty<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetIsEmpty<E>): KExpr<KBoolSort> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetIsSingleton<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetIsSingleton<E>): KExpr<KBoolSort> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetSingleton<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetSingleton<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetUnion<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetUnion<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetIntersect<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetIntersect<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetDifference<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetDifference<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetContains<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetContains<E>): KExpr<KBoolSort> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetSubset<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetSubset<E>): KExpr<KBoolSort> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetCard<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetCard<E>): KExpr<KIntSort> = visitExpr(expr, ::visit)
+
+    fun visit(expr: KSetRange): V = visitApp(expr)
+    override fun transform(expr: KSetRange): KExpr<KSetSort<KIntSort>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetUniverse<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetComplement<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetComprehension<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetComprehension<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort, R : KSort> visit(expr: KSetFold<E, R>): V = visitApp(expr)
+    override fun <E : KSort, R : KSort> transform(expr: KSetFold<E, R>): KExpr<R> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetChoose<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetChoose<E>): KExpr<E> = visitExpr(expr, ::visit)
+
+    fun <E : KSort, R : KSort> visit(expr: KSetMap<E, R>): V = visitApp(expr)
+    override fun <E : KSort, R : KSort> transform(expr: KSetMap<E, R>): KExpr<KSetSort<R>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetFilter<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetFilter<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetAll<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetAll<E>): KExpr<KBoolSort> = visitExpr(expr, ::visit)
+
+    fun <E : KSort> visit(expr: KSetSome<E>): V = visitApp(expr)
+    override fun <E : KSort> transform(expr: KSetSome<E>): KExpr<KBoolSort> = visitExpr(expr, ::visit)
+
     fun <E : KExpr<*>> exprVisitResult(expr: E, result: V): Unit {}
 
     fun <T : KSort> visitExpr(expr: KExpr<T>): V
@@ -622,6 +706,10 @@ interface KVisitor<V> : KTransformer {
     override fun transform(expr: KUniversalQuantifier): KExpr<KBoolSort> = visitExpr(expr, ::visit)
 
     // uninterpreted sort value
+    fun <E : KSort> visit(expr: KSetEmpty<E>): V = visitValue(expr)
+
+    override fun <E : KSort> transform(expr: KSetEmpty<E>): KExpr<KSetSort<E>> = visitExpr(expr, ::visit)
+
     fun visit(expr: KUninterpretedSortValue): V = visitValue(expr)
 
     override fun transform(expr: KUninterpretedSortValue): KExpr<KUninterpretedSort> = visitExpr(expr, ::visit)

@@ -1,5 +1,30 @@
 package io.ksmt.solver.z3
 
+import io.ksmt.solver.KSolverUnsupportedFeatureException
+
+import io.ksmt.expr.KSetEmpty
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.expr.KSetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.expr.KSetSome
+import io.ksmt.sort.KSetSort
+import io.ksmt.sort.KIntSort
 import com.microsoft.z3.Native
 import com.microsoft.z3.mkQuantifier
 import io.ksmt.KContext
@@ -168,6 +193,7 @@ import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KUninterpretedSort
 
+@Suppress("LargeClass")
 open class KZ3ExprInternalizer(
     val ctx: KContext,
     private val z3InternCtx: KZ3Context
@@ -862,6 +888,109 @@ open class KZ3ExprInternalizer(
      * Since all Int values are known to be distinct, this
      * assertion forces that all values of T are also distinct.
      * */
+    override fun <E : KSort> transform(expr: KSetInserting<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(ctx.mkSetUnion(set, ctx.mkSetSingleton(value))) { result: Long -> result }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIsEmpty<E>): KExpr<KBoolSort> = with(expr) {
+        transform(ctx.mkEq(set, ctx.mkSetEmpty(set.sort))) { result: Long -> result }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIsSingleton<E>): KExpr<KBoolSort> = with(expr) {
+        transform(ctx.mkEq(ctx.mkSetCard(set), ctx.mkIntNum(1))) { result: Long -> result }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSingleton<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(value) { value: Long ->
+            Native.mkFiniteSetSingleton(nCtx, value)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetUnion<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(lhs, rhs) { lhs: Long, rhs: Long ->
+            Native.mkFiniteSetUnion(nCtx, lhs, rhs)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIntersect<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(lhs, rhs) { lhs: Long, rhs: Long ->
+            Native.mkFiniteSetIntersect(nCtx, lhs, rhs)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetDifference<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(lhs, rhs) { lhs: Long, rhs: Long ->
+            Native.mkFiniteSetDifference(nCtx, lhs, rhs)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetContains<E>): KExpr<KBoolSort> = with(expr) {
+        transform(set, value) { set: Long, value: Long ->
+            Native.mkFiniteSetMember(nCtx, value, set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSubset<E>): KExpr<KBoolSort> = with(expr) {
+        transform(lhs, rhs) { lhs: Long, rhs: Long ->
+            Native.mkFiniteSetSubset(nCtx, lhs, rhs)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetCard<E>): KExpr<KIntSort> = with(expr) {
+        transform(set) { set: Long ->
+            Native.mkFiniteSetSize(nCtx, set)
+        }
+    }
+
+    override fun transform(expr: KSetRange): KExpr<KSetSort<KIntSort>> = with(expr) {
+        transform(low, high) { low: Long, high: Long -> Native.mkFiniteSetRange(nCtx, low, high) }
+    }
+
+    override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Z3 finite sets do not support a finite universe")
+
+    override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException(
+            "Z3 finite sets do not support complement relative to a finite universe"
+        )
+
+    override fun <E : KSort> transform(expr: KSetComprehension<E>): KExpr<KSetSort<E>> =
+        throw KSolverUnsupportedFeatureException("Z3 finite sets do not support comprehension")
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetFold<E, R>): KExpr<R> =
+        throw KSolverUnsupportedFeatureException("Z3 finite sets do not support fold")
+
+    override fun <E : KSort> transform(expr: KSetChoose<E>): KExpr<E> = with(expr) {
+        z3InternCtx.setChoiceEncoding.choiceTracker.enable()
+        val array = z3InternCtx.setChoiceEncoding.choiceArray(set.sort)
+        transform(ctx.mkArraySelect(array, set)) { result: Long -> result }
+    }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetMap<E, R>): KExpr<KSetSort<R>> = with(expr) {
+        transform(set, function) { set: Long, function: Long ->
+            Native.mkFiniteSetMap(nCtx, function, set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetFilter<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform(set, predicate) { set: Long, predicate: Long ->
+            Native.mkFiniteSetFilter(nCtx, predicate, set)
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetAll<E>): KExpr<KBoolSort> = with(expr) {
+        transform(ctx.mkEq(ctx.mkSetFilter(set, predicate), set)) { result: Long -> result }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSome<E>): KExpr<KBoolSort> = with(expr) {
+        val filtered = ctx.mkSetFilter(set, predicate)
+        transform(ctx.mkNot(ctx.mkEq(filtered, ctx.mkSetEmpty(set.sort)))) { result: Long -> result }
+    }
+
+    override fun <E : KSort> transform(expr: KSetEmpty<E>): KExpr<KSetSort<E>> = with(expr) {
+        transform { Native.mkFiniteSetEmpty(nCtx, sort.internalizeSort()) }
+    }
+
     override fun transform(expr: KUninterpretedSortValue): KExpr<KUninterpretedSort> = with(expr) {
         transform(mkUniqueValueDescriptor(expr.valueIdx)) { descriptorExpr ->
             val nativeSort = sort.internalizeSort()

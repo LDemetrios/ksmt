@@ -1,6 +1,8 @@
 package io.ksmt.sort
 
 interface KSortVisitor<T> {
+    fun <E : KSort> visit(sort: KSetSort<E>): T
+
     fun visit(sort: KSort): Any = error("visitor is not implemented for sort $sort")
     fun visit(sort: KBoolSort): T
     fun visit(sort: KIntSort): T

@@ -16,7 +16,7 @@ class LogicTest {
             optimizeForTheories(theories = null, quantifiersAllowed = false)
         }
 
-        assertEquals("QF_ALL", solver.nativeSolver().getLogic())
+        assertEquals("HO_ALL", solver.nativeSolver().getLogic())
     }
 
     @Test
@@ -43,7 +43,7 @@ class LogicTest {
             optimizeForTheories(theories = KTheory.values().toSet(), quantifiersAllowed = false)
         }
 
-        val expected = KTheory.values().toSet().smtLib2String(quantifiersAllowed = false)
+        val expected = "HO_" + KTheory.values().toSet().smtLib2String(quantifiersAllowed = true)
         assertEquals(expected, solver.nativeSolver().getLogic())
     }
 }
