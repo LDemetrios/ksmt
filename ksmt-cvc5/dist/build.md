@@ -49,7 +49,8 @@ the macOS deployment target is pinned.
 Built in an AlmaLinux 8 container, which provides a glibc (2.28) older than any supported
 distribution together with a C++17 toolchain. Do **not** use the official Linux release
 artifacts: they require glibc 2.33 and export ~1350 `std::` symbols, which interpose on
-the C++ runtime of the other native solvers in the same JVM.
+the C++ runtime of the other native solvers in the same JVM. The official JNI library 
+is used only in the dedicated test oracle process.
 
 ```shell
 docker run --rm -v "$PWD:/work" -e "HOST_UID=$(id -u)" -e "HOST_GID=$(id -g)" \
@@ -122,6 +123,18 @@ For cvc5 1.3.4 this gives version `1.3.4`, `0` GLIBCXX references, max `GLIBC_2.
 
 Finally run the tests, including `:ksmt-test:test`, which loads several solvers into a
 single JVM and is what catches the symbol interposition problem described above.
+
+### Native parser tests on Linux
+
+The split Linux distribution has a separate parser lifecycle problem: destroying
+`InputParser` can free a `std::locale` through a different embedded C++ runtime,
+crashing with `free(): invalid pointer` or `free(): invalid size`.
+
+The benchmark oracle therefore uses the official cvc5 1.3.4 JNI library in its
+dedicated `TestWorkerProcess` JVM. Only that process loads it;
+the test JVM and solver worker JVMs use the distribution documented above.
+Native objects stay within their originating process. Communication between the
+oracle and solver workers uses serialized KSMT expressions.
 
 ## Expected dynamic dependencies
 

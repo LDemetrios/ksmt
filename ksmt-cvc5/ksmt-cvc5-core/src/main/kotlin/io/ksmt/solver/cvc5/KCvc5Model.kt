@@ -6,6 +6,8 @@ import io.ksmt.KContext
 import io.ksmt.decl.KConstDecl
 import io.ksmt.decl.KDecl
 import io.ksmt.decl.KFuncDecl
+import io.ksmt.decl.KSetChooseDecl
+import io.ksmt.decl.KSetUniverseDecl
 import io.ksmt.expr.KExpr
 import io.ksmt.expr.KUninterpretedSortValue
 import io.ksmt.solver.model.KFuncInterp
@@ -14,6 +16,7 @@ import io.ksmt.solver.model.KFuncInterpWithVars
 import io.ksmt.solver.KModel
 import io.ksmt.solver.model.KModelEvaluator
 import io.ksmt.solver.model.KModelImpl
+import io.ksmt.solver.model.buildSetChoiceInterpretations
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KUninterpretedSort
 import io.ksmt.utils.mkFreshConst
@@ -23,7 +26,7 @@ open class KCvc5Model(
     private val cvc5Ctx: KCvc5Context,
     private val solver: Solver,
     private val internalizer: KCvc5ExprInternalizer,
-    override val declarations: Set<KDecl<*>>,
+    declarations: Set<KDecl<*>>,
     override val uninterpretedSorts: Set<KUninterpretedSort>
 ) : KModel {
     private val tm = cvc5Ctx.termManager
@@ -31,6 +34,18 @@ open class KCvc5Model(
 
     private val interpretations = hashMapOf<KDecl<*>, KFuncInterp<*>?>()
     private val uninterpretedSortValues = hashMapOf<KUninterpretedSort, UninterpretedSortValueContext>()
+
+    private val nativeDeclarations = declarations
+    private val choiceInterpretations by lazy {
+        buildSetChoiceInterpretations(cvc5Ctx.setChoiceEncoding.choiceTracker.choices, nativeDeclarations) { expr ->
+            val term = with(internalizer) { expr.internalizeExpr() }
+            val value = solver.getValue(term).also { tm.registerPointer(it) }
+            with(converter) { value.convertExpr<KSort>() }
+        }
+    }
+    override val declarations: Set<KDecl<*>> get() =
+        nativeDeclarations.filterNotTo(hashSetOf(), cvc5Ctx.setChoiceEncoding::isChoiceArrayDeclaration) +
+            choiceInterpretations.keys
 
     private val evaluatorWithCompletion by lazy { KModelEvaluator(ctx, this, isComplete = true) }
     private val evaluatorWithoutCompletion by lazy { KModelEvaluator(ctx, this, isComplete = false) }
@@ -58,7 +73,14 @@ open class KCvc5Model(
         ensureModelValid()
         ctx.ensureContextMatch(decl)
 
+        if (decl is KSetChooseDecl<*>) return@getOrPut choiceInterpretations[decl]
         if (decl !in declarations) return@getOrPut null
+
+        if (decl is KSetUniverseDecl<*>) {
+            val universe = ctx.mkSetUniverse(decl.sort)
+            val nativeUniverse = with(internalizer) { universe.internalizeExpr() }
+            return@getOrPut constInterp(decl, nativeUniverse)
+        }
 
         val cvc5Decl = with(internalizer) { decl.internalizeDecl() }
 

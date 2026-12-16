@@ -1,0 +1,10 @@
+; cvc5 1.3.4 returns sat. Without (push 1), it returns the expected unsat.
+(set-logic HO_ALL)
+(set-option :sets-exp true)
+(set-option :incremental true)
+(set-info :status unsat)
+(declare-const s (Set Int))
+(assert (= s (set.insert 1 2 (set.singleton 3))))
+(push 1)
+(assert (distinct (set.fold (lambda ((element Int) (acc Int)) (+ element acc)) 10 s) 16))
+(check-sat)

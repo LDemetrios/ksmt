@@ -10,12 +10,18 @@ import io.ksmt.runner.generated.models.EqualityCheckParams
 import io.ksmt.runner.generated.models.TestAssertParams
 import io.ksmt.runner.generated.models.TestInternalizeAndConvertParams
 import io.ksmt.runner.generated.models.TestProtocolModel
+import io.ksmt.runner.generated.models.TestParseBenchmarkParams
+import io.ksmt.runner.generated.models.TestCreateSolverParams
 import io.ksmt.solver.KSolverStatus
 import io.ksmt.solver.KSolverUnsupportedFeatureException
 import io.ksmt.sort.KBoolSort
+import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.writeText
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
+
+data class ParsedBenchmarkQuery(val assertions: List<Long>, val expected: KSolverStatus?)
 
 class TestRunner(
     val ctx: KContext,
@@ -35,9 +41,57 @@ class TestRunner(
         worker.protocolModel.parseFile.startSuspending(worker.lifetime, path.toFile().absolutePath)
     }
 
+    suspend fun parseBenchmark(query: BenchmarkQuery, source: BenchmarkSource, commandLine: String): List<Long> {
+        // RD encodes strings as UTF-16 and copies the whole message into its
+        // buffers. Large formulas can exhaust the test JVM's heap or exceed
+        // RD's 300 MB message limit. Workers share the local filesystem.
+        return withBenchmarkFile { path ->
+            path.writeText(query.script)
+            parsePreparedBenchmark(path, source, commandLine)
+        }
+    }
+
+    suspend fun parseBenchmark(path: Path, run: Int, query: Int): ParsedBenchmarkQuery =
+        withBenchmarkFile { preparedPath ->
+            val metadata = BenchmarkScript.prepareQuery(path, query, preparedPath)
+            val assertions = parsePreparedBenchmark(
+                preparedPath, BenchmarkScript.source(path), metadata.commandLines[run]
+            )
+            ParsedBenchmarkQuery(assertions, metadata.expected)
+        }
+
+    private suspend fun parsePreparedBenchmark(path: Path, source: BenchmarkSource, commandLine: String): List<Long> =
+        withTimeoutAndExceptionHandling {
+            val params = TestParseBenchmarkParams(path.toAbsolutePath().toString(), source.name, commandLine)
+            worker.protocolModel.parseBenchmark.startSuspending(worker.lifetime, params)
+        }
+
+    private suspend fun <T> withBenchmarkFile(body: suspend (Path) -> T): T {
+        val path = Files.createTempFile("ksmt-benchmark-query-", ".smt2")
+        try {
+            return body(path)
+        } finally {
+            // After a timeout, process termination may still be in progress.
+            // Windows can keep the file locked until that process exits.
+            if (!path.toFile().delete()) {
+                path.toFile().deleteOnExit()
+            }
+        }
+    }
+
     suspend fun convertAssertions(nativeAssertions: List<Long>): List<KExpr<KBoolSort>> =
         withTimeoutAndExceptionHandling {
             val result = worker.protocolModel.convertAssertions.startSuspending(worker.lifetime, nativeAssertions)
+            result.expressions.map {
+                @Suppress("UNCHECKED_CAST")
+                it as KExpr<KBoolSort>
+            }
+        }
+
+    suspend fun internalizeAndConvertZ3(assertions: List<KExpr<KBoolSort>>): List<KExpr<KBoolSort>> =
+        withTimeoutAndExceptionHandling {
+            val params = TestInternalizeAndConvertParams(assertions)
+            val result = worker.protocolModel.internalizeAndConvertZ3.startSuspending(worker.lifetime, params)
             result.expressions.map {
                 @Suppress("UNCHECKED_CAST")
                 it as KExpr<KBoolSort>
@@ -74,9 +128,11 @@ class TestRunner(
             }
         }
 
-    suspend fun createSolver(timeout: Duration): Int = withTimeoutAndExceptionHandling {
+    suspend fun createSolver(timeout: Duration, forEquality: Boolean = false): Int = withTimeoutAndExceptionHandling {
         val timeoutValue = timeout.toInt(DurationUnit.MILLISECONDS)
-        worker.protocolModel.createSolver.startSuspending(worker.lifetime, timeoutValue)
+        worker.protocolModel.createSolver.startSuspending(
+            worker.lifetime, TestCreateSolverParams(timeoutValue, forEquality)
+        )
     }
 
     suspend fun assert(solver: Int, expr: Long) = withTimeoutAndExceptionHandling {

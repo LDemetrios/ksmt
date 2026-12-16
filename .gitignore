@@ -1,5 +1,13 @@
 # Ignore Gradle project-specific cache directory
 .gradle
+.kotlin
+gradle.properties
+gradle-wrapper.properties
+gradlew
+gradlew.bat
+
+# JVM heap dumps
+*.hprof
 
 # Ignore Gradle build output directory
 build

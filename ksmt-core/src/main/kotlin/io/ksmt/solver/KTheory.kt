@@ -14,7 +14,7 @@ import io.ksmt.solver.KTheory.UF
  * */
 enum class KTheory {
     UF, BV, FP, Array,
-    LIA, NIA, LRA, NRA
+    LIA, NIA, LRA, NRA, FS
 }
 
 @Suppress("ComplexMethod", "ComplexCondition")
@@ -75,5 +75,9 @@ fun Set<KTheory>?.smtLib2String(quantifiersAllowed: Boolean = false): String = b
         }
 
         append("A")
+    }
+
+    if (KTheory.FS in theories) {
+        append("FS")
     }
 }

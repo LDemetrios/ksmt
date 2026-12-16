@@ -228,7 +228,10 @@ class KsmtWorkerPool<Model>(
         val logger = LoggerFactory.create(minLevel = LogLevel.Error)
 
         fun normalProcessFactory(entrypoint: KClass<*>, args: List<String>): ProcessWrapper =
-            NormalProcess.start(entrypoint, args)
+            NormalProcess.start(
+                entrypoint, args,
+                jvmArgs = System.getProperty("ksmt.worker.maxHeapSize")?.let { listOf("-Xmx$it") }.orEmpty()
+            )
 
         fun processWithDebuggerFactory(entrypoint: KClass<*>, args: List<String>): ProcessWrapper =
             NormalProcess.startWithDebugger(entrypoint, args)

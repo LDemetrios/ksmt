@@ -1,5 +1,27 @@
 package io.ksmt.expr.transformer
 
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.expr.KSetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.expr.KSetSome
+import io.ksmt.sort.KSetSort
+
 import io.ksmt.KContext
 import io.ksmt.expr.KAddArithExpr
 import io.ksmt.expr.KAndBinaryExpr
@@ -144,6 +166,107 @@ import io.ksmt.utils.uncheckedCast
  * See [KNonRecursiveTransformerBase] for details.
  * */
 abstract class KNonRecursiveTransformer(override val ctx: KContext) : KNonRecursiveTransformerBase(), KTransformer {
+
+    override fun <E : KSort> transform(expr: KSetInserting<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetIsEmpty<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetIsSingleton<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetSingleton<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetUnion<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetIntersect<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetDifference<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetContains<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetSubset<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetCard<E>): KExpr<KIntSort> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun transform(expr: KSetRange): KExpr<KSetSort<KIntSort>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetComprehension<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetFold<E, R>): KExpr<R> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetChoose<E>): KExpr<E> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetMap<E, R>): KExpr<KSetSort<R>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetFilter<E>): KExpr<KSetSort<E>> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetAll<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
+    override fun <E : KSort> transform(expr: KSetSome<E>): KExpr<KBoolSort> =
+        transformExprAfterTransformedDefault(expr, expr.args, ::transformApp) { args ->
+            expr.decl.apply(args).uncheckedCast()
+        }
+
 
     override fun <T : KSort, A : KSort> transformApp(expr: KApp<T, A>): KExpr<T> = transformExpr(expr)
 

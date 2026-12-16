@@ -9,6 +9,12 @@ import io.ksmt.expr.KArrayNLambda
 import io.ksmt.expr.KConst
 import io.ksmt.expr.KExistentialQuantifier
 import io.ksmt.expr.KExpr
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.rewrite.simplify.simplifySetComplement
+import io.ksmt.expr.rewrite.simplify.simplifySetDifference
+import io.ksmt.expr.rewrite.simplify.simplifySetChoose
 import io.ksmt.expr.KFunctionApp
 import io.ksmt.expr.KFunctionAsArray
 import io.ksmt.expr.KInterpretedValue
@@ -25,6 +31,7 @@ import io.ksmt.sort.KArraySort
 import io.ksmt.sort.KArraySortBase
 import io.ksmt.sort.KBoolSort
 import io.ksmt.sort.KSort
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 import io.ksmt.utils.asExpr
 import io.ksmt.utils.sampleValue
@@ -40,6 +47,26 @@ open class KModelEvaluator(
     private val evaluatedFunctionApp = hashMapOf<Pair<KDecl<*>, List<KExpr<*>>>, KExpr<*>>()
     private val evaluatedFunctionArray = hashMapOf<KDecl<*>, KExpr<*>>()
     private val resolvedFunctionInterpretations = hashMapOf<KDecl<*>, ResolvedFunctionInterpretation<*>>()
+
+    override fun <E : KSort> transform(expr: KSetUniverse<E>): KExpr<KSetSort<E>> =
+        model.interpretation(expr.decl)?.default ?: expr
+
+    override fun <E : KSort> transform(expr: KSetComplement<E>): KExpr<KSetSort<E>> =
+        simplifyExpr(expr, expr.set) { set ->
+            val universe = model.interpretation(ctx.mkSetUniverseDecl(set.sort))?.default
+            if (universe == null) ctx.simplifySetComplement(set) else ctx.simplifySetDifference(universe, set)
+        }
+
+    override fun <E : KSort> transform(expr: KSetChoose<E>): KExpr<E> =
+        simplifyExpr(expr, expr.set) { set ->
+            val interpretation = model.interpretation(expr.decl)
+            val equalitySimplifier = KExprSimplifier(ctx)
+            val entry = interpretation?.entries?.firstOrNull {
+                val argument: KExpr<KSetSort<E>> = it.args.single().uncheckedCast()
+                equalitySimplifier.apply(ctx.mkEq(set, argument)) == ctx.trueExpr
+            }
+            entry?.value ?: ctx.simplifySetChoose(set)
+        }
 
     override fun <T : KSort> transform(expr: KFunctionApp<T>): KExpr<T> =
         simplifyExpr(expr, expr.args) { args ->

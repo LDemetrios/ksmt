@@ -14,9 +14,12 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 
 open class DefaultValueSampler(val ctx: KContext) : KSortVisitor<KExpr<*>> {
+    override fun <E : KSort> visit(sort: KSetSort<E>): KExpr<*> = ctx.mkSetEmpty(sort)
+
     override fun visit(sort: KBoolSort): KExpr<*> =
         ctx.boolSortDefaultValue()
 

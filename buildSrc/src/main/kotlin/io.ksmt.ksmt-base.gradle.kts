@@ -45,7 +45,14 @@ tasks.getByName<KotlinCompile>("compileKotlin") {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    maxHeapSize = project.stringProperty("testMaxHeapSize") ?: "1g"
+    maxParallelForks = 1
     systemProperty("junit.jupiter.execution.parallel.enabled", true)
+    systemProperty("junit.jupiter.execution.parallel.config.strategy", "fixed")
+    systemProperty(
+        "junit.jupiter.execution.parallel.config.fixed.parallelism",
+        (project.intProperty("testParallelism") ?: 2).also { require(it > 0) }
+    )
 }
 
 tasks.register<Jar>("dokkaJavadocJar") {

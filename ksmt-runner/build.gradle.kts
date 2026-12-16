@@ -48,6 +48,8 @@ val generatedModelsPackage = "$generatedPackage.models"
 val generatedModelsSourceDir = sourcesBaseDir.resolve(generatedModelsPackage.replace('.', '/'))
 
 val generateModels = tasks.register<RdGenTask>("generateProtocolModels") {
+    // The Gradle plugin supports Gradle 8; generated code must target the RD runtime used below.
+    classpath = rdgenModelsCompileClasspath
     val rdParams = extensions.getByName("params") as RdGenExtension
     val sourcesDir = projectDir.resolve("src/main/rdgen").resolve("io/ksmt/runner/models")
 

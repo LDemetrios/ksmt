@@ -3,6 +3,56 @@
 `z3-native-linux-x86-64-<version>.zip` contains `libz3.so` and `libz3java.so` (at the archive root)
 and is consumed by `ksmt-z3-native` as a `flatDir` dependency.
 
+## Finite-set cardinality upgrade check
+
+Checked on 2026-11-19 with official macOS ARM64 binaries: Z3 5.3.3, 5.4.1, and
+nightly 5.4.2 (`41aedea5f1418563c0e6169be5a4c52d1975ec8b`) all return `sat` for
+[`finite-set-cardinality-repro.smt2`](finite-set-cardinality-repro.smt2), although
+the expected result is `unsat`. The example asserts that the union of `{1, 2}` and
+`{2, 3}` does not have cardinality three. Run it directly, without KSMT:
+
+```bash
+z3 -T:15 finite-set-cardinality-repro.smt2
+```
+
+The dependency remains at 5.0.0. The Z3 backend intentionally exposes native
+`set.size` despite these known correctness bugs, so applications can use the API
+and benefit from a future solver fix. `isSingleton` is encoded as `set.size = 1`
+and inherits the same limitation. The alternative existential encoding
+`exists x. s = {x}` failed a two-element-set regression on Z3 5.0.0 as well.
+Cardinalities simplified away by KSMT do not depend on native reasoning. cvc5
+retains native cardinality support.
+
+`SetSortTest.testNativeUnionCardinalityRegression` records the expected result
+and is disabled until a verified solver fix is available. Z3 5.3.3 did pass the
+original single-set cardinality reproduction, so that example alone is
+insufficient to validate an upgrade.
+
+## Regressions from the cvc5 corpus
+
+On 2026-11-28, native Z3 5.0.0 also returned `sat` for these cvc5 1.3.4
+regressions whose expected answer is `unsat`:
+
+* `regress1/sets/card-3.smt2`
+* `regress1/sets/card-5.smt2`
+* `regress1/sets/finite-type/sets-card-neg-mem-union-1.smt2`
+* `regress1/sets/sets-disequal.smt2`, query 3
+
+All four were reproduced through the native Z3 Java API, with only SMT-LIB
+theory names changed (`Set` to `FiniteSet`, `set.card` to `set.size`,
+`set.member` to `set.in`, `set.inter` to `set.intersect`) and the logic set to
+`ALL`. The first three concern cardinality. The fourth does not use `set.size`:
+[`finite-set-finite-domain-repro.smt2`](finite-set-finite-domain-repro.smt2)
+requires five distinct sets over a two-element domain, which has only four
+subsets. Run it with `z3 -T:15 finite-set-finite-domain-repro.smt2`.
+
+These mismatches remain visible in `Z3BenchmarksBasedTest.testSolver` when
+running with `-PbenchmarkSources=cvc5`. The regular corpus CI job checks the
+cvc5 adapter and serialization; it does not suppress the Z3 failures or use
+Z3's incorrect SAT answers as reference results.
+
+## Linux compatibility
+
 Unlike every other platform, these libraries are **not** taken from the
 [Z3 GitHub release](https://github.com/Z3Prover/z3/releases). The released `x64-glibc-*` package is
 built against a recent glibc (2.39 for Z3 5.0.0) and does not run on older distributions, including

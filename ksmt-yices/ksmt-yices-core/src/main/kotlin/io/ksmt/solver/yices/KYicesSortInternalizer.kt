@@ -14,11 +14,16 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 
 open class KYicesSortInternalizer(
     private val yicesCtx: KYicesContext
 ) : KSortVisitor<Unit> {
+    override fun <E : KSort> visit(sort: KSetSort<E>) {
+        throw KSolverUnsupportedFeatureException("Yices does not support set sorts: $sort")
+    }
+
     private var internalizedSort: YicesSort = NOT_INTERNALIZED
 
     override fun visit(sort: KBoolSort) {

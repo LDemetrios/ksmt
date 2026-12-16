@@ -5,6 +5,8 @@ import com.jetbrains.rd.framework.writeEnum
 import io.ksmt.KAst
 import io.ksmt.decl.KDecl
 import io.ksmt.decl.KDeclVisitor
+import io.ksmt.decl.KSetChooseDecl
+import io.ksmt.decl.KSetUniverseDecl
 import io.ksmt.decl.KFuncDecl
 import io.ksmt.expr.KAddArithExpr
 import io.ksmt.expr.KAndBinaryExpr
@@ -166,6 +168,28 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
+import io.ksmt.expr.KSetEmpty
+import io.ksmt.expr.KSetSingleton
+import io.ksmt.expr.KSetInserting
+import io.ksmt.expr.KSetIsEmpty
+import io.ksmt.expr.KSetIsSingleton
+import io.ksmt.expr.KSetUnion
+import io.ksmt.expr.KSetIntersect
+import io.ksmt.expr.KSetDifference
+import io.ksmt.expr.KSetContains
+import io.ksmt.expr.KSetSubset
+import io.ksmt.expr.KSetCard
+import io.ksmt.expr.KSetRange
+import io.ksmt.expr.KSetUniverse
+import io.ksmt.expr.KSetComplement
+import io.ksmt.expr.KSetComprehension
+import io.ksmt.expr.KSetFold
+import io.ksmt.expr.KSetChoose
+import io.ksmt.expr.KSetMap
+import io.ksmt.expr.KSetFilter
+import io.ksmt.expr.KSetAll
+import io.ksmt.expr.KSetSome
 import io.ksmt.sort.KUninterpretedSort
 
 @Suppress("LargeClass")
@@ -217,6 +241,13 @@ class AstSerializer(
     @OptIn(ExperimentalUnsignedTypes::class)
     private inner class SortSerializer : KSortVisitor<Unit> {
         private var serializedSort: Int = NOT_INTERNALIZED
+
+        override fun <E : KSort> visit(sort: KSetSort<E>) {
+            val elementSort = sort.elementSort.serializeSort()
+            serializeSort(sort, SortKind.Set) {
+                writeAst(elementSort)
+            }
+        }
 
         override fun visit(sort: KBoolSort) {
             serializeSort(sort, SortKind.Bool) {}
@@ -313,6 +344,22 @@ class AstSerializer(
 
     private inner class DeclSerializer : KDeclVisitor<Unit> {
         private var serializedDecl: Int = NOT_INTERNALIZED
+
+        override fun <E : KSort> visit(decl: KSetUniverseDecl<E>) {
+            val sort = decl.sort.serializeSort()
+            serializedDecl = decl.serializeAst {
+                writeEnum(AstKind.SetUniverseDecl)
+                writeAst(sort)
+            }
+        }
+
+        override fun <E : KSort> visit(decl: KSetChooseDecl<E>) {
+            val sort = decl.argSorts.single().serializeSort()
+            serializedDecl = decl.serializeAst {
+                writeEnum(AstKind.SetChooseDecl)
+                writeAst(sort)
+            }
+        }
 
         override fun <S : KSort> visit(decl: KFuncDecl<S>) {
             val args = decl.argSorts.let { argSorts ->
@@ -1126,6 +1173,182 @@ class AstSerializer(
                 writeAst(sortIdx)
                 writeAst(funcIdx)
             }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetInserting<E>) = with(expr) {
+        transform(set, value) { set: Int, value: Int ->
+            writeExpr {
+                writeAst(set)
+                writeAst(value)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIsEmpty<E>) = with(expr) {
+        transform(set) { set: Int ->
+            writeExpr {
+                writeAst(set)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIsSingleton<E>) = with(expr) {
+        transform(set) { set: Int ->
+            writeExpr {
+                writeAst(set)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSingleton<E>) = with(expr) {
+        transform(value) { value: Int ->
+            writeExpr {
+                writeAst(value)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetUnion<E>) = with(expr) {
+        transform(lhs, rhs) { lhs: Int, rhs: Int ->
+            writeExpr {
+                writeAst(lhs)
+                writeAst(rhs)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetIntersect<E>) = with(expr) {
+        transform(lhs, rhs) { lhs: Int, rhs: Int ->
+            writeExpr {
+                writeAst(lhs)
+                writeAst(rhs)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetDifference<E>) = with(expr) {
+        transform(lhs, rhs) { lhs: Int, rhs: Int ->
+            writeExpr {
+                writeAst(lhs)
+                writeAst(rhs)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetContains<E>) = with(expr) {
+        transform(set, value) { set: Int, value: Int ->
+            writeExpr {
+                writeAst(set)
+                writeAst(value)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSubset<E>) = with(expr) {
+        transform(lhs, rhs) { lhs: Int, rhs: Int ->
+            writeExpr {
+                writeAst(lhs)
+                writeAst(rhs)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetCard<E>) = with(expr) {
+        transform(set) { set: Int ->
+            writeExpr {
+                writeAst(set)
+            }
+        }
+    }
+
+    override fun transform(expr: KSetRange) = with(expr) {
+        transform(low, high) { low: Int, high: Int ->
+            writeExpr {
+                writeAst(low)
+                writeAst(high)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetUniverse<E>) = with(expr) {
+        transform {
+            val sortIdx = sort.serializeSort()
+            writeExpr { writeAst(sortIdx) }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetComplement<E>) = with(expr) {
+        transform(set) { set: Int -> writeExpr { writeAst(set) } }
+    }
+
+    override fun <E : KSort> transform(expr: KSetComprehension<E>) = with(expr) {
+        transform(predicate, generator) { predicate: Int, generator: Int ->
+            writeExpr {
+                writeAst(predicate)
+                writeAst(generator)
+            }
+        }
+    }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetFold<E, R>) = with(expr) {
+        transform(set, initial, function) { set: Int, initial: Int, function: Int ->
+            writeExpr {
+                writeAst(set)
+                writeAst(initial)
+                writeAst(function)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetChoose<E>) = with(expr) {
+        transform(set) { set: Int ->
+            writeExpr {
+                writeAst(set)
+            }
+        }
+    }
+
+    override fun <E : KSort, R : KSort> transform(expr: KSetMap<E, R>) = with(expr) {
+        transform(set, function) { set: Int, function: Int ->
+            writeExpr {
+                writeAst(set)
+                writeAst(function)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetFilter<E>) = with(expr) {
+        transform(set, predicate) { set: Int, predicate: Int ->
+            writeExpr {
+                writeAst(set)
+                writeAst(predicate)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetAll<E>) = with(expr) {
+        transform(set, predicate) { set: Int, predicate: Int ->
+            writeExpr {
+                writeAst(set)
+                writeAst(predicate)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetSome<E>) = with(expr) {
+        transform(set, predicate) { set: Int, predicate: Int ->
+            writeExpr {
+                writeAst(set)
+                writeAst(predicate)
+            }
+        }
+    }
+
+    override fun <E : KSort> transform(expr: KSetEmpty<E>) = with(expr) {
+        transform {
+            val sortIdx = sort.serializeSort()
+            writeExpr { writeAst(sortIdx) }
         }
     }
 

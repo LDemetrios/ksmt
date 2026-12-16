@@ -45,7 +45,7 @@ interface KCvc5SolverConfiguration : KSolverConfiguration {
 enum class KCvc5UninterpretedValueDescriptor { INT, BV }
 
 class KCvc5SolverLazyConfiguration : KCvc5SolverConfiguration {
-    private var logicConfiguration: String? = null
+    private var logicConfiguration: String? = "HO_ALL"
     private val options = mutableMapOf<String, String>()
 
     /**
@@ -75,7 +75,7 @@ class KCvc5SolverLazyConfiguration : KCvc5SolverConfiguration {
         declaredTheories = theories
 
         if (theories.isNullOrEmpty()) {
-            logicConfiguration = theories.smtLib2String(quantifiersAllowed)
+            logicConfiguration = setTheoryLogic(theories, quantifiersAllowed)
             return
         }
 
@@ -83,12 +83,21 @@ class KCvc5SolverLazyConfiguration : KCvc5SolverConfiguration {
 
         if (KTheory.BV in theories && !hasIntegerArithmetic) {
             valueDescriptor = KCvc5UninterpretedValueDescriptor.BV
-            logicConfiguration = theories.smtLib2String(quantifiersAllowed)
+            logicConfiguration = setTheoryLogic(theories, quantifiersAllowed)
             return
         }
 
         val theoriesWithDescriptor = if (hasIntegerArithmetic) theories else theories + KTheory.LIA
-        logicConfiguration = theoriesWithDescriptor.smtLib2String(quantifiersAllowed)
+        logicConfiguration = setTheoryLogic(theoriesWithDescriptor, quantifiersAllowed)
+    }
+
+    private fun setTheoryLogic(theories: Set<KTheory>?, quantifiersAllowed: Boolean): String {
+        val hasSets = theories == null || KTheory.FS in theories
+        // Choice uses arrays and may introduce quantified side constraints under a binder.
+        val effectiveTheories = if (theories != null && hasSets) theories + KTheory.Array else theories
+        val logic = effectiveTheories.smtLib2String(quantifiersAllowed || hasSets)
+        // map/filter/all/some take function terms, which require cvc5's higher-order logic.
+        return if (hasSets) "HO_$logic" else logic
     }
 
     fun configure(solver: Solver) {

@@ -5,6 +5,8 @@ import org.junit.jupiter.api.parallel.ExecutionMode
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
 import io.ksmt.solver.bitwuzla.KBitwuzlaSolver
+import io.ksmt.test.BenchmarkScript
+import io.ksmt.test.BenchmarkSource
 import java.nio.file.Path
 
 
@@ -33,13 +35,15 @@ class BitwuzlaBenchmarksBasedTest : BenchmarksBasedTest() {
 
     companion object {
         @JvmStatic
-        fun bitwuzlaTestData() = testData(::skipUnsupportedTheories)
+        fun bitwuzlaTestData() = testDataWithSource { name, source ->
+            source == BenchmarkSource.CVC5 || skipUnsupportedTheories(name)
+        }
 
         @JvmStatic
         fun bitwuzlaModelConversionTestData() =
             bitwuzlaTestData()
                 // Bitwuzla doesn't support models for quantified formulas
-                .filter { it.name.startsWith("QF_") }
+                .filter { it.name.startsWith("QF_") || BenchmarkScript.source(it.samplePath) == BenchmarkSource.CVC5 }
                 .ensureNotEmpty()
 
         private fun skipUnsupportedTheories(name: String): Boolean {

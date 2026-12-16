@@ -36,6 +36,7 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 
 open class KBitwuzlaContext(val ctx: KContext) : AutoCloseable {
@@ -323,6 +324,8 @@ open class KBitwuzlaContext(val ctx: KContext) : AutoCloseable {
     private class UninterpretedSortRegisterer(
         private val register: MutableMap<KUninterpretedSort, HashSet<KDecl<*>>>
     ) : KSortVisitor<Unit> {
+        override fun <E : KSort> visit(sort: KSetSort<E>) = sort.elementSort.accept(this)
+
         lateinit var decl: KDecl<*>
 
         override fun visit(sort: KUninterpretedSort) {

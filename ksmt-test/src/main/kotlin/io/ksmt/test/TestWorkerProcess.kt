@@ -9,8 +9,14 @@ import com.microsoft.z3.Expr
 import com.microsoft.z3.Native
 import com.microsoft.z3.Solver
 import com.microsoft.z3.Status
+import com.microsoft.z3.enumerations.Z3_decl_kind
 import io.ksmt.KContext
 import io.ksmt.expr.KExpr
+import io.ksmt.solver.model.collectSetChoices
+import io.ksmt.sort.KSetSort
+import io.ksmt.sort.KSort
+import io.github.cvc5.Kind
+import io.github.cvc5.Term
 import io.ksmt.runner.core.ChildProcessBase
 import io.ksmt.runner.core.KsmtWorkerArgs
 import io.ksmt.runner.generated.models.TestCheckResult
@@ -19,6 +25,8 @@ import io.ksmt.runner.generated.models.TestProtocolModel
 import io.ksmt.runner.generated.models.testProtocolModel
 import io.ksmt.runner.serializer.AstSerializationCtx
 import io.ksmt.solver.KSolverStatus
+import io.ksmt.solver.KSolverUnsupportedFeatureException
+import io.github.cvc5.CVC5ParserException
 import io.ksmt.solver.bitwuzla.KBitwuzlaContext
 import io.ksmt.solver.bitwuzla.KBitwuzlaExprConverter
 import io.ksmt.solver.bitwuzla.KBitwuzlaExprInternalizer
@@ -35,10 +43,13 @@ import io.ksmt.solver.z3.KZ3ExprInternalizer
 import io.ksmt.solver.z3.KZ3Solver
 import io.ksmt.sort.KBoolSort
 import io.ksmt.utils.uncheckedCast
+import kotlin.io.path.Path
+import kotlin.io.path.readText
 
 class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
     private var workerCtx: KContext? = null
     private var workerZ3Ctx: Context? = null
+    private var cvc5Oracle: Cvc5BenchmarkOracle? = null
 
     private val ctx: KContext
         get() = workerCtx ?: error("Solver is not initialized")
@@ -66,6 +77,8 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
     }
 
     private fun delete() {
+        cvc5Oracle?.close()
+        cvc5Oracle = null
         equalityChecks.clear()
         equalityCheckAssumptions.clear()
         nativeAsts.clear()
@@ -91,6 +104,7 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
     }
 
     private fun convertAssertions(nativeAssertions: List<Long>): List<KExpr<KBoolSort>> {
+        cvc5Oracle?.let { return it.convert(nativeAssertions) }
         val context = KZ3Context(ctx, z3Ctx)
         return try {
             val converter = KZ3ExprConverter(ctx, context)
@@ -100,6 +114,39 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
             context.releaseNativeMemory()
         }
     }
+
+    private fun internalizeAndConvertZ3(assertions: List<KExpr<KBoolSort>>): List<KExpr<KBoolSort>> =
+        Context().use { native ->
+            val internalizerContext = KZ3Context(ctx, native)
+            val converterContext = KZ3Context(ctx, native)
+            try {
+                val internalizer = KZ3ExprInternalizer(ctx, internalizerContext)
+                val terms = with(internalizer) { assertions.map { it.internalizeExpr() } }
+                val choiceArrays = with(internalizer) {
+                    assertions.flatMap { collectSetChoices(it) }.map { it.set.sort }.distinct().map { sort ->
+                        internalizerContext.setChoiceEncoding.choiceArray(sort).internalizeExpr()
+                    }.toSet()
+                }
+                // A fresh context prevents the reverse cache from returning the original KSMT expressions.
+                val converter = object : KZ3ExprConverter(ctx, converterContext) {
+                    override fun convertApp(expr: Long) =
+                        if (Native.getDeclKind(nCtx, Native.getAppDecl(nCtx, expr)) ==
+                            Z3_decl_kind.Z3_OP_SELECT.toInt() && Native.getAppArg(nCtx, expr, 0) in choiceArrays
+                        ) {
+                            // Preserve the choice function across the round trip, including beneath binders.
+                            expr.convert(longArrayOf(Native.getAppArg(nCtx, expr, 1))) { set: KExpr<KSetSort<KSort>> ->
+                                ctx.mkSetChoose(set)
+                            }
+                        } else {
+                            super.convertApp(expr)
+                        }
+                }
+                with(converter) { terms.map { it.convertExpr<KBoolSort>() } }
+            } finally {
+                converterContext.releaseNativeMemory()
+                internalizerContext.releaseNativeMemory()
+            }
+        }
 
     private fun internalizeAndConvertBitwuzla(assertions: List<KExpr<KBoolSort>>): List<KExpr<KBoolSort>> =
         KBitwuzlaContext(ctx).use { bitwuzlaCtx ->
@@ -136,19 +183,38 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
 
         return KCvc5TermManager().use { cvc5tm ->
             val cvc5Solver = cvc5tm.builder { Cvc5Solver(this) }
+            val choiceArrays = mutableListOf<Term>()
             val cvc5Assertions = KCvc5Context(cvc5tm, ctx).use { cvc5Ctx ->
                 val internalizer = KCvc5ExprInternalizer(cvc5Ctx, cvc5Solver)
-                with(internalizer) { assertions.map { it.internalizeExpr() } }
+                with(internalizer) {
+                    val result = assertions.map { it.internalizeExpr() }
+                    assertions.flatMap { collectSetChoices(it) }.map { it.set.sort }.distinct().forEach { sort ->
+                        choiceArrays.add(cvc5Ctx.setChoiceEncoding.choiceArray(sort).internalizeExpr())
+                    }
+                    result
+                }
             }
 
             KCvc5Context(cvc5tm, ctx).use { cvc5Ctx ->
-                val converter = KCvc5ExprConverter(ctx, cvc5Ctx, cvc5Solver)
+                val converter = object : KCvc5ExprConverter(ctx, cvc5Ctx, cvc5Solver) {
+                    override fun convertNativeExpr(expr: Term) =
+                        if (expr.kind == Kind.SELECT && choiceArrays.any { it == cvc5tm.termChild(expr, 0) }) {
+                            // Preserve the interpretation of auxiliary choice arrays across the round trip,
+                            // including selections underneath binders. Other expressions bypass the cache.
+                            expr.convert(arrayOf(cvc5tm.termChild(expr, 1))) { set: KExpr<KSetSort<KSort>> ->
+                                ctx.mkSetChoose(set)
+                            }
+                        } else {
+                            super.convertNativeExpr(expr)
+                        }
+                }
                 with(converter) { cvc5Assertions.map { it.convertExpr() } }
             }
         }
     }
 
-    private fun createSolver(timeout: Int): Int {
+    private fun createSolver(timeout: Int, forEquality: Boolean = false): Int {
+        cvc5Oracle?.let { return it.createSolver(timeout, forEquality) }
         val solver = with(z3Ctx) {
             mkSolver().apply {
                 val params = mkParams().apply {
@@ -163,23 +229,34 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
     }
 
     private fun assert(solver: Int, expr: Long) {
+        cvc5Oracle?.let {
+            it.assert(solver, expr)
+            return
+        }
         @Suppress("UNCHECKED_CAST")
         solvers[solver].solver.add(z3Ctx.wrapAST(expr) as Expr<BoolSort>)
     }
 
     private fun check(solver: Int): KSolverStatus {
+        cvc5Oracle?.let { return it.check(solver) }
         return solvers[solver].solver.check().processCheckResult()
     }
 
     private fun exprToString(expr: Long): String {
+        cvc5Oracle?.let { return it.expressionToString(expr) }
         return z3Ctx.wrapAST(expr).toString()
     }
 
     private fun getReasonUnknown(solver: Int): String {
+        cvc5Oracle?.let { return it.reasonUnknown(solver) }
         return solvers[solver].solver.reasonUnknown
     }
 
     private fun addEqualityCheck(solver: Int, actual: KExpr<*>, expected: Long) {
+        cvc5Oracle?.let {
+            it.addEqualityCheck(solver, actual, expected)
+            return
+        }
         val actualExpr = internalize(solver, actual)
         val expectedExpr = z3Ctx.wrapAST(expected) as Expr<*>
         val checks = equalityChecks.getOrPut(solver) { mutableListOf() }
@@ -187,12 +264,17 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
     }
 
     private fun addEqualityCheckAssumption(solver: Int, assumption: KExpr<*>) {
+        cvc5Oracle?.let {
+            it.addAssumption(solver, assumption)
+            return
+        }
         val assumptionExpr = internalize(solver, assumption)
         val assumptions = equalityCheckAssumptions.getOrPut(solver) { mutableListOf() }
         assumptions.add(assumptionExpr.uncheckedCast())
     }
 
     private fun checkEqualities(solver: Int): KSolverStatus = with(z3Ctx) {
+        cvc5Oracle?.let { return it.checkEqualities(solver) }
         val checks = equalityChecks[solver] ?: emptyList()
         val equalityBindings = checks.map { mkNot(mkEq(it.actual, it.expected)) }
         equalityCheckAssumptions[solver]?.forEach { solvers[solver].solver.add(it) }
@@ -202,6 +284,7 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
     }
 
     private fun findFirstFailedEquality(solver: Int): Int? = with(z3Ctx){
+        cvc5Oracle?.let { return it.findFirstFailedEquality(solver) }
         val solverInstance = solvers[solver].solver
         equalityCheckAssumptions[solver]?.forEach { solvers[solver].solver.add(it) }
         solvers[solver].solverCtx.assertPendingAxioms(solvers[solver].solver)
@@ -219,6 +302,7 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
     }
 
     private fun mkTrueExpr(): Long = with(z3Ctx) {
+        cvc5Oracle?.let { return it.mkTrue() }
         val trueExpr = mkTrue().also { nativeAsts.add(it) }
         unwrapAST(trueExpr)
     }
@@ -271,8 +355,41 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
         parseFile.measureExecutionForTermination { path ->
             parseFile(path)
         }
+        parseBenchmark.measureExecutionForTermination { params ->
+            cvc5Oracle?.close()
+            cvc5Oracle = null
+            when (BenchmarkSource.valueOf(params.source)) {
+                BenchmarkSource.Z3 -> {
+                    if (params.commandLine.isNotBlank() && params.commandLine.trim() != "--incremental") {
+                        throw KSolverUnsupportedFeatureException(
+                            "Unsupported Z3 command-line variant: ${params.commandLine}"
+                        )
+                    }
+                    val parsed = try {
+                        z3Ctx.parseSMTLIB2File(params.path, emptyArray(), emptyArray(), emptyArray(), emptyArray())
+                    } catch (ex: Exception) {
+                        throw SmtLibParseError(ex)
+                    }
+                    nativeAsts.addAll(parsed)
+                    parsed.map { z3Ctx.unwrapAST(it) }
+                }
+                BenchmarkSource.CVC5 -> {
+                    val oracle = Cvc5BenchmarkOracle(ctx).also { cvc5Oracle = it }
+                    try {
+                        oracle.parse(Path(params.path).readText(), params.commandLine)
+                    } catch (ex: CVC5ParserException) {
+                        throw SmtLibParseError(ex)
+                    }
+                }
+            }
+        }
         convertAssertions.measureExecutionForTermination { assertions ->
             val converted = convertAssertions(assertions)
+            TestConversionResult(converted)
+        }
+        internalizeAndConvertZ3.measureExecutionForTermination { params ->
+            @Suppress("UNCHECKED_CAST")
+            val converted = internalizeAndConvertZ3(params.expressions as List<KExpr<KBoolSort>>)
             TestConversionResult(converted)
         }
         internalizeAndConvertBitwuzla.measureExecutionForTermination { params ->
@@ -290,8 +407,8 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
             val converted = internalizeAndConvertCvc5(params.expressions as List<KExpr<KBoolSort>>)
             TestConversionResult(converted)
         }
-        createSolver.measureExecutionForTermination { timeout ->
-            createSolver(timeout)
+        createSolver.measureExecutionForTermination { params ->
+            createSolver(params.timeout, params.forEquality)
         }
         assert.measureExecutionForTermination { params ->
             assert(params.solver, params.expr)
@@ -334,6 +451,11 @@ class TestWorkerProcess : ChildProcessBase<TestProtocolModel>() {
 
         @JvmStatic
         fun main(args: Array<String>) {
+            // Only the oracle worker uses this library. Solver workers keep the published native distribution.
+            System.getenv("KSMT_CVC5_ORACLE_LIBRARY")?.let { library ->
+                System.setProperty("cvc5.skipLibraryLoad", "true")
+                System.load(library)
+            }
             TestWorkerProcess().start(args)
         }
     }

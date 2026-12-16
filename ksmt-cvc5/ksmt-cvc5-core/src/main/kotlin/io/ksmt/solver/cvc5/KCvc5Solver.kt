@@ -45,7 +45,11 @@ open class KCvc5Solver(private val ctx: KContext) : KSolver<KCvc5SolverConfigura
 
         solverInitialized = true
         val configuration = solverLazyConfiguration
-        configuration?.configure(solver)
+        if (configuration == null) {
+            solver.setLogic("HO_ALL")
+        } else {
+            configuration.configure(solver)
+        }
         solverLazyConfiguration = null
 
         configuration?.let { cvc5Ctx.uninterpretedValueDescriptor = it.valueDescriptor }
@@ -54,6 +58,9 @@ open class KCvc5Solver(private val ctx: KContext) : KSolver<KCvc5SolverConfigura
         solver.setOption("produce-unsat-cores", "true")
 
         val theories = configuration?.declaredTheories
+        if (theories == null || KTheory.FS in theories) {
+            solver.setOption("sets-exp", "true")
+        }
 
         /**
          * Allow floating-point sorts of all sizes, rather than
@@ -89,6 +96,7 @@ open class KCvc5Solver(private val ctx: KContext) : KSolver<KCvc5SolverConfigura
         ctx.ensureContextMatch(expr)
 
         val cvc5Expr = with(exprInternalizer) { expr.internalizeExpr() }
+        assertChoiceAxioms(expr)
         solver.assertFormula(cvc5Expr)
 
         cvc5Ctx.assertPendingAxioms(solver)
@@ -152,6 +160,8 @@ open class KCvc5Solver(private val ctx: KContext) : KSolver<KCvc5SolverConfigura
         }
 
         solver.updateTimeout(timeout)
+        assumptions.forEach(::assertChoiceAxioms)
+        cvc5Ctx.assertPendingAxioms(solver)
         solver.checkSatAssuming(cvc5Assumptions).processCheckResult()
     }
 
@@ -178,6 +188,12 @@ open class KCvc5Solver(private val ctx: KContext) : KSolver<KCvc5SolverConfigura
         return KNativeSolverModel(cvcModel).also {
             lastCvcModel = cvcModel
             lastModel = it
+        }
+    }
+
+    private fun assertChoiceAxioms(expr: KExpr<*>) {
+        cvc5Ctx.setChoiceEncoding.assertAxioms(expr) { constraint ->
+            solver.assertFormula(with(exprInternalizer) { constraint.internalizeExpr() })
         }
     }
 

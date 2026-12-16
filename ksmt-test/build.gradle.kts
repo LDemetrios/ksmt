@@ -37,16 +37,26 @@ val usePreparedBenchmarks = project.booleanProperty("usePreparedBenchmarks") ?: 
 
 // skip big benchmarks to achieve faster tests build and run time
 val skipBigBenchmarks = project.booleanProperty("skipBigBenchmarks") ?: true
+val bigSmtLibLogics = setOf("QF_LIA", "QF_LRA", "QF_UF", "QF_UFLRA", "BV", "QF_BV", "UFNIA", "QF_NIA", "QF_NRA")
 
-val smtLibBenchmarks = listOfNotNull(
+val benchmarkSources = project.stringProperty("benchmarkSources")?.split(',')?.map { it.trim() }?.toSet() ?: setOf("smtlib", "cvc5")
+require(benchmarkSources.isNotEmpty() && benchmarkSources.all { it in setOf("smtlib", "cvc5") }) {
+    "benchmarkSources must contain smtlib and/or cvc5"
+}
+val cvc5BenchmarkTestData = mkCvc5BenchmarkTestData("1.3.4")
+val cvc5OracleLibrary = prepareCvc5OracleLibrary()
+val useOfficialCvc5Oracle = System.getProperty("os.name").startsWith("Linux", ignoreCase = true) &&
+    System.getProperty("os.arch") in setOf("amd64", "x86_64")
+
+val smtLibBenchmarks = listOf(
     "QF_ALIA", // 12M
     "QF_AUFLIA", // 1.5M
-    if (!skipBigBenchmarks) "QF_LIA" else null, // 5.2G
+    "QF_LIA", // 5.2G
     "QF_LIRA", // 500K
-    if (!skipBigBenchmarks) "QF_LRA" else null, // 1.1G
-    if (!skipBigBenchmarks) "QF_UF" else null, // 100M
+    "QF_LRA", // 1.1G
+    "QF_UF", // 100M
     "QF_UFLIA",// 1.3M
-    if (!skipBigBenchmarks) "QF_UFLRA" else null, // 422M
+    "QF_UFLRA", // 422M
     "ALIA", // 400K
     "AUFLIA", // 12M
     "AUFLIRA", // 19M
@@ -54,9 +64,9 @@ val smtLibBenchmarks = listOfNotNull(
     "LRA", // 4.5M
     "UFLIA", // 64M
     "UFLRA", // 276K
-    if (!skipBigBenchmarks) "BV" else null, // 847M
+    "BV", // 847M
     "QF_ABV", // 253M
-    if (!skipBigBenchmarks) "QF_BV" else null,// 12.3G
+    "QF_BV",// 12.3G
     "ABVFP", // 276K
     "BVFP", // 400K
     "FP", // 1M
@@ -65,7 +75,7 @@ val smtLibBenchmarks = listOfNotNull(
     "QF_BVFPLRA", // 300K
     "QF_FPLRA", // 250K
     "QF_FP", // 30M
-    if (!skipBigBenchmarks) "UFNIA" else null, //112M
+    "UFNIA", //112M
     "UF", //47M
     "UFBV", //13M
     "NIA", //13K
@@ -75,13 +85,13 @@ val smtLibBenchmarks = listOfNotNull(
     "QF_UFNIA", //583K
     "QF_UFNRA", //186K
     "QF_UFBV", //37M
-    if (!skipBigBenchmarks) "QF_NIA" else null, //281M
+    "QF_NIA", //281M
     "QF_NIRA", //139K
-    if (!skipBigBenchmarks) "QF_NRA" else null, //182M
+    "QF_NRA", //182M
     "QF_ANIA", //2.1M
     "QF_AUFBV", //1.1M
     "QF_AUFNIA", //531K
-)
+).filterNot { skipBigBenchmarks && it in bigSmtLibLogics }
 
 val testDataDir = projectDir.resolve("testData")
 val unpackedTestDataDir = testDataDir.resolve("data")
@@ -92,10 +102,15 @@ val smtLibBenchmarkTestDataPrepared = usePreparedSmtLibBenchmarkTestData(unpacke
 
 val prepareTestData by tasks.registering {
     tasks.withType<ProcessResources>().forEach { it.enabled = false }
-    if (usePreparedBenchmarks) {
-        dependsOn.add(smtLibBenchmarkTestDataPrepared)
-    } else {
-        dependsOn.addAll(smtLibBenchmarkTestDataDownload)
+    if ("smtlib" in benchmarkSources) {
+        if (usePreparedBenchmarks) {
+            dependsOn.add(smtLibBenchmarkTestDataPrepared)
+        } else {
+            dependsOn.addAll(smtLibBenchmarkTestDataDownload)
+        }
+    }
+    if ("cvc5" in benchmarkSources) {
+        dependsOn.add(cvc5BenchmarkTestData)
     }
 }
 
@@ -107,10 +122,22 @@ val downloadPreparedBenchmarksTestData = downloadPreparedSmtLibBenchmarkTestData
 )
 
 tasks.withType<Test> {
+    if (useOfficialCvc5Oracle) {
+        dependsOn(cvc5OracleLibrary.task)
+        environment("KSMT_CVC5_ORACLE_LIBRARY", cvc5OracleLibrary.library.absolutePath)
+    }
     if (runBenchmarksBasedTests) {
+        maxHeapSize = project.stringProperty("benchmarkTestMaxHeapSize") ?: "4g"
+        systemProperty("ksmt.worker.maxHeapSize", project.stringProperty("benchmarkWorkerMaxHeapSize") ?: "1g")
+        environment(
+            "benchmarkWorkerPoolSize",
+            (project.intProperty("benchmarkWorkerPoolSize") ?: 2).also { require(it > 0) }
+        )
         dependsOn.add(prepareTestData)
         environment("benchmarkChunkMaxSize", benchmarkChunkMaxSize)
         environment("benchmarkChunk", benchmarkChunk)
+        environment("benchmarkSources", benchmarkSources.joinToString(","))
+        environment("excludedSmtLibLogics", if (skipBigBenchmarks) bigSmtLibLogics.joinToString(",") else "")
     } else {
         exclude("io/ksmt/test/benchmarks/**")
 

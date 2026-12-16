@@ -20,6 +20,7 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 import io.ksmt.utils.uncheckedCast
 import java.util.SortedMap
@@ -236,6 +237,8 @@ class RandomExpressionGenerator {
                 it.function.match("mkConst", String::class, KSort::class)
             }
         }
+        private val setEmptyGen by lazy { generators.single { it.function.name == "mkSetEmpty" } }
+        private val setSortGen by lazy { sortGenerators.single { it.function.name == "mkSetSort" } }
         private val arraySortGen by lazy {
             sortGenerators.single {
                 it.function.match("mkArraySort", KSort::class, KSort::class)
@@ -399,6 +402,12 @@ class RandomExpressionGenerator {
                 return ArraySortProvider(domain, range)
             }
 
+            if (this.isSubclassOf(KSetSort::class)) {
+                val element = arguments.single().type?.mkSortProvider(references)
+                    ?: generationFailed("Set element sort type is not available")
+                return SetSortProvider(element)
+            }
+
             if (this.isKSort() && sortClass != null) {
                 return SingleSortProvider((sortClass.uncheckedCast<KClassifier, KClass<KSort>>()).java)
             }
@@ -411,6 +420,11 @@ class RandomExpressionGenerator {
             val sortArgument: SortArgument,
             val generationContext: GenerationContext
         ) : KSortVisitor<AstGenerator<ExprArgument>> {
+            override fun <E : KSort> visit(sort: KSetSort<E>): AstGenerator<ExprArgument> =
+                AstGenerator(setEmptyGen.function, setEmptyGen.refSortProviders, emptyList()) {
+                    listOf(sortArgument)
+                }
+
             override fun visit(sort: KBoolSort): AstGenerator<ExprArgument> = boolGen
             override fun visit(sort: KIntSort): AstGenerator<ExprArgument> = intGen
             override fun visit(sort: KRealSort): AstGenerator<ExprArgument> = realGen
@@ -500,6 +514,19 @@ class RandomExpressionGenerator {
         private class ReferenceSortProvider(val reference: String) : SortProvider {
             override fun resolve(generationContext: GenerationContext, references: Map<String, SortArgument>): SortArgument {
                 return references[reference] ?: generationFailed("Unresolved sort reference $references")
+            }
+        }
+
+        private class SetSortProvider(val element: SortProvider) : SortProvider {
+            override fun resolve(generationContext: GenerationContext, references: Map<String, SortArgument>): SortArgument {
+                val generator = AstGenerator<SortArgument>(
+                    setSortGen.function,
+                    mapOf("E" to element),
+                    listOf(ReferenceSortProvider("E"))
+                )
+                val expr = generator.mkSeed(generationContext, references)
+                val sortIdx = generationContext.findSortIdx(expr.value.sort)
+                return SortArgument(generationContext.sorts[sortIdx], sortIdx)
             }
         }
 

@@ -5,6 +5,7 @@ import io.ksmt.decl.KDecl
 import io.ksmt.expr.KConst
 import io.ksmt.expr.KExpr
 import io.ksmt.expr.KFpRoundingMode
+import io.ksmt.expr.KSetContains
 import io.ksmt.expr.printer.BvValuePrintMode
 import io.ksmt.expr.printer.PrinterParams
 import io.ksmt.expr.transformer.KNonRecursiveTransformer
@@ -32,10 +33,42 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.junit.jupiter.api.parallel.Execution
 import org.junit.jupiter.api.parallel.ExecutionMode
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import io.ksmt.solver.KSolverUnsupportedFeatureException
 import kotlin.time.Duration.Companion.minutes
 
 @Execution(ExecutionMode.CONCURRENT)
 class FpToBvTransformerTest {
+    @Test
+    fun testNestedSetSortTransformation() = KContext().use { ctx ->
+        val sort = ctx.mkSetSort(ctx.mkSetSort(ctx.fp32Sort))
+        val transformer = FpToBvTransformer(ctx, packedBvOptimization = true)
+        val expectedSort = ctx.mkSetSort(ctx.mkSetSort(ctx.bv32Sort))
+        assertEquals<KSort>(expectedSort, transformer.applyAndGetExpr(ctx.mkConst("s", sort)).sort)
+        assertEquals<KExpr<*>>(ctx.mkSetEmpty(expectedSort), transformer.applyAndGetExpr(ctx.mkSetEmpty(sort)))
+    }
+
+    @Test
+    fun testFpSetOperationsTransformation() = KContext().use { ctx ->
+        with(ctx) {
+            val x = mkConst("x", fp32Sort)
+            val set = mkSetSingletonNoSimplify(x)
+            val transformer = FpToBvTransformer(this, packedBvOptimization = true)
+            assertEquals<KSort>(mkSetSort(bv32Sort), transformer.applyAndGetExpr(set).sort)
+            val contains = mkSetContainsNoSimplify(set, x)
+            val transformed = transformer.applyAndGetExpr(contains) as KSetContains<*>
+            assertEquals(bv32Sort, transformed.value.sort)
+            val inserting = transformer.applyAndGetExpr(mkSetInsertingNoSimplify(set, x))
+            assertEquals<KSort>(mkSetSort(bv32Sort), inserting.sort)
+            assertFailsWith<KSolverUnsupportedFeatureException> {
+                transformer.applyAndGetExpr(mkSetChooseNoSimplify(set))
+            }
+            val bvSet = mkConst("bvSet", mkSetSort(bv32Sort))
+            val chosen = transformer.applyAndGetExpr(mkSetChooseNoSimplify(bvSet))
+            assertEquals<KSort>(bv32Sort, chosen.sort)
+        }
+    }
+
     @Test
     fun testUnpackExpr() = withContextAndFp32Variables { a, _ ->
         testFpExpr(a)

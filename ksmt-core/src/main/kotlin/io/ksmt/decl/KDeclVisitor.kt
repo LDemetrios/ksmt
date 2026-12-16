@@ -16,8 +16,31 @@ import io.ksmt.sort.KBvSort
 import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
+import io.ksmt.sort.KSetSort
 
 interface KDeclVisitor<T> {
+    fun <E : KSort> visit(decl: KSetInsertingDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort> visit(decl: KSetIsEmptyDecl<E>): T = visit(decl as KFuncDecl<KBoolSort>)
+    fun <E : KSort> visit(decl: KSetIsSingletonDecl<E>): T = visit(decl as KFuncDecl<KBoolSort>)
+    fun <E : KSort> visit(decl: KSetSingletonDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort> visit(decl: KSetUnionDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort> visit(decl: KSetIntersectDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort> visit(decl: KSetDifferenceDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort> visit(decl: KSetContainsDecl<E>): T = visit(decl as KFuncDecl<KBoolSort>)
+    fun <E : KSort> visit(decl: KSetSubsetDecl<E>): T = visit(decl as KFuncDecl<KBoolSort>)
+    fun <E : KSort> visit(decl: KSetCardDecl<E>): T = visit(decl as KFuncDecl<KIntSort>)
+
+    fun visit(decl: KSetRangeDecl): T = visit(decl as KFuncDecl<KSetSort<KIntSort>>)
+    fun <E : KSort> visit(decl: KSetUniverseDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort> visit(decl: KSetComplementDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort> visit(decl: KSetComprehensionDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort, R : KSort> visit(decl: KSetFoldDecl<E, R>): T = visit(decl as KFuncDecl<R>)
+    fun <E : KSort> visit(decl: KSetChooseDecl<E>): T = visit(decl as KFuncDecl<E>)
+    fun <E : KSort, R : KSort> visit(decl: KSetMapDecl<E, R>): T = visit(decl as KFuncDecl<KSetSort<R>>)
+    fun <E : KSort> visit(decl: KSetFilterDecl<E>): T = visit(decl as KFuncDecl<KSetSort<E>>)
+    fun <E : KSort> visit(decl: KSetAllDecl<E>): T = visit(decl as KFuncDecl<KBoolSort>)
+    fun <E : KSort> visit(decl: KSetSomeDecl<E>): T = visit(decl as KFuncDecl<KBoolSort>)
+
     fun <S : KSort> visit(decl: KDecl<S>): Any = error("visitor is not implemented for decl $decl")
 
     fun <S : KSort> visit(decl: KFuncDecl<S>): T

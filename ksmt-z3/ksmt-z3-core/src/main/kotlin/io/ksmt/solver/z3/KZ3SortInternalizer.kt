@@ -19,6 +19,7 @@ import io.ksmt.sort.KIntSort
 import io.ksmt.sort.KRealSort
 import io.ksmt.sort.KSort
 import io.ksmt.sort.KSortVisitor
+import io.ksmt.sort.KSetSort
 import io.ksmt.sort.KUninterpretedSort
 
 
@@ -27,6 +28,11 @@ open class KZ3SortInternalizer(
 ) : KSortVisitor<Unit> {
     private var internalizedSort: Long = NOT_INTERNALIZED
     private val nCtx: Long = z3Ctx.nCtx
+
+    override fun <E : KSort> visit(sort: KSetSort<E>) {
+        val elementSort = internalizeZ3Sort(sort.elementSort)
+        internalizedSort = Native.mkFiniteSetSort(nCtx, elementSort)
+    }
 
     override fun visit(sort: KBoolSort) {
         internalizedSort = Native.mkBoolSort(nCtx)

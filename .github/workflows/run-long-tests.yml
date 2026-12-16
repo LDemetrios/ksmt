@@ -171,6 +171,7 @@ jobs:
             --no-daemon
             --continue
             -PrunBenchmarksBasedTests=true
+            -PbenchmarkSources=smtlib,cvc5
             -PbenchmarkChunkSize=${{ inputs.chunkSize }}
             -PbenchmarkChunk=${{ matrix.chunk }}
 
